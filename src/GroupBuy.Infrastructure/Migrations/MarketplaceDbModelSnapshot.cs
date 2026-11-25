@@ -1386,6 +1386,10 @@ namespace GroupBuy.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<decimal?>("InstantUnitPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -1421,6 +1425,8 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.ToTable("product_variants", null, t =>
                         {
+                            t.HasCheckConstraint("ck_variant_instant_price", "\"InstantUnitPrice\" IS NULL OR \"InstantUnitPrice\" > 0");
+
                             t.HasCheckConstraint("ck_variant_quantity", "\"UnitQuantity\" > 0");
                         });
                 });

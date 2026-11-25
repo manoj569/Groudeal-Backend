@@ -65,7 +65,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
             e.HasIndex(x => new { x.SellerId, x.Slug }).IsUnique(); e.HasIndex(x => new { x.Status, x.Id });
         });
         b.Entity<ProductVariant>(e => {
-            e.ToTable("product_variants", t => t.HasCheckConstraint("ck_variant_quantity", "\"UnitQuantity\" > 0"));
+            e.ToTable("product_variants", t => { t.HasCheckConstraint("ck_variant_quantity", "\"UnitQuantity\" > 0"); t.HasCheckConstraint("ck_variant_instant_price", "\"InstantUnitPrice\" IS NULL OR \"InstantUnitPrice\" > 0"); });
             e.HasAlternateKey(x => new { x.SellerId, x.Id });
             e.HasOne<Product>().WithMany().HasForeignKey(x => new { x.SellerId, x.ProductId }).HasPrincipalKey(x => new { x.SellerId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.SKU).IsUnique(); e.Property(x => x.AttributesJson).HasColumnType("jsonb");

@@ -83,6 +83,7 @@ public sealed class ProductVariant : Entity
     public UnitOfMeasure UnitOfMeasure { get; set; }
     public decimal UnitQuantity { get; set; }
     public string AttributesJson { get; set; } = "{}";
+    public decimal? InstantUnitPrice { get; set; }
     public bool IsActive { get; set; } = true;
 }
 public sealed partial class GroupBuyCampaign : TrackedEntity

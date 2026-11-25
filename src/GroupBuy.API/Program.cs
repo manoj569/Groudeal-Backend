@@ -138,6 +138,7 @@ app.MapMarketplace();
 app.MapCustomerAuthentication();
 app.MapCustomerProfile();
 app.MapSellerCommerce();
+app.MapInstantPricing();
 app.MapPhaseOne();
 app.MapGroupDeals();
 app.MapCheckout();
