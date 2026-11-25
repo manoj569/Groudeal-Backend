@@ -137,6 +137,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
         ConfigurePhaseOne(b);
         ConfigureCustomerAuthentication(b);
         ConfigureDataProtection(b);
+        ConfigureCustomerProfile(b);
         foreach (var entity in b.Model.GetEntityTypes()) foreach (var p in entity.GetProperties())
         {
             if (p.ClrType == typeof(decimal) || p.ClrType == typeof(decimal?))
