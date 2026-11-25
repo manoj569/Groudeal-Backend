@@ -29,6 +29,7 @@ builder.Services.AddSingleton<IGoogleSigningKeys, GoogleSigningKeys>();
 builder.Services.AddScoped<IGoogleCredentialValidator, GoogleCredentialValidator>();
 builder.Services.AddScoped<CustomerAuthenticationService>();
 builder.Services.AddScoped<ICustomerProfile, CustomerProfileService>();
+builder.Services.AddScoped<ISellerCommerce, SellerCommerceService>();
 builder.Services.AddHttpClient("GoogleSigningKeys", c => c.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddSingleton<AuthenticationRateLimitSettings>();
 builder.Services.AddScoped<AdminMfaService>(); builder.Services.AddScoped<IAdminMfa>(s => s.GetRequiredService<AdminMfaService>()); builder.Services.AddScoped<AdminProvisioner>();
@@ -136,6 +137,7 @@ if (app.Environment.IsDevelopment()) app.MapOpenApi(); else app.MapOpenApi().Req
 app.MapMarketplace();
 app.MapCustomerAuthentication();
 app.MapCustomerProfile();
+app.MapSellerCommerce();
 app.MapPhaseOne();
 app.MapGroupDeals();
 app.MapCheckout();
