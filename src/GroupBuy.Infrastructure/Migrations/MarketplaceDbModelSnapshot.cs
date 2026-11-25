@@ -1537,6 +1537,11 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<int>("TradeType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1552,7 +1557,10 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasIndex("VerificationStatus", "Id");
 
-                    b.ToTable("sellers", (string)null);
+                    b.ToTable("sellers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_seller_trade_type", "\"TradeType\" IN (0, 1)");
+                        });
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.SellerLocation", b =>

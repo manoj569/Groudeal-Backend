@@ -8,7 +8,7 @@ public record LoginRequest(string Email, string Password);
 public record TokenResponse(string? AccessToken, DateTimeOffset ExpiresAtUtc, string? MfaChallenge = null, bool EnrollmentRequired = false);
 public record UserResponse(Guid Id, string? Email, string DisplayName, IReadOnlyList<string> Roles);
 public record LocationRequest(string AddressLine1, string? AddressLine2, string Area, string City, string State, string PostalCode, decimal? Latitude, decimal? Longitude);
-public record SellerRequest(string BusinessName, SellerType SellerType, string Description, string ContactEmail, string ContactPhone, string? FssaiRegistrationNumber, LocationRequest Location);
+public record SellerRequest(string BusinessName, SellerType SellerType, string Description, string ContactEmail, string ContactPhone, string? FssaiRegistrationNumber, LocationRequest Location, SellerTradeType? TradeType = null);
 public record ProductRequest(Guid CategoryId, string Name, string Slug, string Description, ProductType ProductType, string SKU, string VariantName, UnitOfMeasure UnitOfMeasure, decimal UnitQuantity, string AttributesJson);
 public record CampaignRequest(Guid ProductVariantId, Guid SellerLocationId, string Title, string Description, decimal ReferenceUnitPrice, decimal GroupUnitPrice, decimal TargetQuantity, decimal MinimumReservationQuantity, decimal MaximumReservationQuantity, DateTimeOffset StartsAtUtc, DateTimeOffset ExpiresAtUtc);
 public record ReservationRequest(decimal Quantity, string IdempotencyKey);
@@ -21,8 +21,8 @@ public record PageRequest(int Page = 1, int PageSize = 20)
 public record PageResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
 public record CategoryResponse(Guid Id, Guid? ParentCategoryId, string Name, string Slug, string Description);
 public record PickupResponse(Guid Id, string AddressLine1, string? AddressLine2, string Area, string City, string State, string PostalCode);
-public record SellerResponse(Guid Id, string BusinessName, SellerType SellerType, string Description, VerificationStatus VerificationStatus, IReadOnlyList<PickupResponse> PickupLocations);
-public record SellerReviewResponse(Guid Id, Guid OwnerUserId, string BusinessName, string ContactEmail, string ContactPhone, string? FssaiRegistrationNumber, VerificationStatus VerificationStatus, IReadOnlyList<PickupResponse> Locations);
+public record SellerResponse(Guid Id, string BusinessName, SellerType SellerType, string Description, VerificationStatus VerificationStatus, IReadOnlyList<PickupResponse> PickupLocations, SellerTradeType TradeType = SellerTradeType.Retailer);
+public record SellerReviewResponse(Guid Id, Guid OwnerUserId, string BusinessName, string ContactEmail, string ContactPhone, string? FssaiRegistrationNumber, VerificationStatus VerificationStatus, IReadOnlyList<PickupResponse> Locations, SellerTradeType TradeType = SellerTradeType.Retailer);
 public record VariantResponse(Guid Id, string SKU, string VariantName, UnitOfMeasure UnitOfMeasure, decimal UnitQuantity, string AttributesJson);
 public record ProductResponse(Guid Id, Guid SellerId, Guid CategoryId, string Name, string Slug, string Description, ProductType ProductType, IReadOnlyList<VariantResponse> Variants);
 public record CampaignResponse(Guid Id, Guid SellerId, Guid ProductVariantId, Guid SellerLocationId, string Title, string Description, decimal ReferenceUnitPrice, decimal GroupUnitPrice, decimal TargetQuantity, decimal ReservedQuantity, decimal Progress, decimal MinimumReservationQuantity, decimal MaximumReservationQuantity, DateTimeOffset StartsAtUtc, DateTimeOffset ExpiresAtUtc, CampaignStatus Status, bool UsesTierPricing = false);
@@ -53,6 +53,7 @@ public sealed class SellerValidator : AbstractValidator<SellerRequest>
         RuleFor(x => x.BusinessName).NotEmpty().MaximumLength(200); RuleFor(x => x.SellerType).IsInEnum(); RuleFor(x => x.Description).NotNull().MaximumLength(2000);
         RuleFor(x => x.ContactEmail).NotEmpty().EmailAddress().MaximumLength(254); RuleFor(x => x.ContactPhone).NotEmpty().Matches("^\\+?[0-9]{10,15}$");
         RuleFor(x => x.FssaiRegistrationNumber).Matches("^[0-9]{14}$").When(x => !string.IsNullOrEmpty(x.FssaiRegistrationNumber));
+        RuleFor(x => x.TradeType).IsInEnum();
         RuleFor(x => x.Location).NotNull().SetValidator(new LocationValidator());
     }
 }
@@ -98,4 +99,3 @@ public static class Validate
 {
     public static void With<T>(T request, IValidator<T> validator) => validator.ValidateAndThrow(request);
 }
-

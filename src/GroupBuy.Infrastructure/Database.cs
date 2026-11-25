@@ -45,7 +45,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
             e.Property(x => x.Email).HasMaxLength(254); e.Property(x => x.PhoneNumber).HasMaxLength(16); e.Property(x => x.DisplayName).HasMaxLength(100);
         });
         b.Entity<Seller>(e => {
-            e.ToTable("sellers"); e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("sellers", t => t.HasCheckConstraint("ck_seller_trade_type", "\"TradeType\" IN (0, 1)")); e.Property(x => x.TradeType).HasDefaultValue(SellerTradeType.Retailer); e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.ReviewerUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.OwnerUserId).IsUnique(); e.HasIndex(x => new { x.VerificationStatus, x.Id });
         });

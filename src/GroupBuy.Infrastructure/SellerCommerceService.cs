@@ -19,8 +19,8 @@ public sealed class SellerCommerceService(MarketplaceDb db, IConfiguration confi
         if (actor.IsAdmin || !await db.UsersProfile.AnyAsync(x => x.Id == actor.UserId && x.Status == AccountStatus.Active, ct))
             throw new BusinessException(403, "forbidden", "An active seller account is required.");
         var seller = await db.Sellers.AsNoTracking().SingleOrDefaultAsync(x => x.OwnerUserId == actor.UserId, ct) ?? throw Missing();
-        var visible = seller.Status == ResourceStatus.Active && seller.VerificationStatus == VerificationStatus.Approved;
-        return new(seller.Id, seller.VerificationStatus, seller.Status, "Retail", false,
+        var visible = seller.TradeType == SellerTradeType.Retailer && seller.Status == ResourceStatus.Active && seller.VerificationStatus == VerificationStatus.Approved;
+        return new(seller.Id, seller.VerificationStatus, seller.Status, seller.TradeType == SellerTradeType.Retailer ? "Retail" : "Wholesale", false,
             visible ? $"/store/{seller.Id:D}" : null,
             Rate("RetailInstant", 2m), Rate("RetailGroup", 3m), Rate("WholesaleInstant", 0.5m), Rate("WholesaleGroup", 1m));
     }
@@ -28,7 +28,7 @@ public sealed class SellerCommerceService(MarketplaceDb db, IConfiguration confi
     {
         if (page.Page < 1 || page.Page > 100000 || page.PageSize < 1 || page.PageSize > 100)
             throw new BusinessException(400, "invalid_page", "Invalid pagination.");
-        var seller = await db.Sellers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == sellerId && x.Status == ResourceStatus.Active && x.VerificationStatus == VerificationStatus.Approved, ct) ?? throw Missing();
+        var seller = await db.Sellers.AsNoTracking().SingleOrDefaultAsync(x => x.Id == sellerId && x.TradeType == SellerTradeType.Retailer && x.Status == ResourceStatus.Active && x.VerificationStatus == VerificationStatus.Approved, ct) ?? throw Missing();
         var locations = await db.Locations.AsNoTracking().Where(x => x.SellerId == sellerId && x.IsActive && x.IsPickupEnabled).OrderBy(x => x.Id)
             .Select(x => new StorefrontLocation(x.Id, x.AddressLine1, x.AddressLine2, x.Area, x.City, x.State, x.PostalCode, x.IsPickupEnabled)).ToListAsync(ct);
         var query = PublicCatalog.Products(db).AsNoTracking().Where(x => x.SellerId == sellerId && db.Variants.Any(v => v.ProductId == x.Id && v.SellerId == sellerId && v.IsActive));

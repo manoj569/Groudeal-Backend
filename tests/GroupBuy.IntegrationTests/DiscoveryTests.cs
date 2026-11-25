@@ -495,13 +495,20 @@ public sealed class DiscoveryTests(DatabaseFixture fixture) : IClassFixture<Data
             await using var db = new MarketplaceDb(new DbContextOptionsBuilder<MarketplaceDb>().UseNpgsql(connection).Options);
             var migrator = db.GetService<IMigrator>(); await migrator.MigrateAsync("20261106155504_PersistDataProtectionKeys");
             var user = Guid.NewGuid(); db.Users.Add(new() { Id = user, UserName = user.ToString() }); db.UsersProfile.Add(new() { Id = user, DisplayName = "Synthetic" });
-            var seller = new Seller { OwnerUserId = user }; db.Sellers.Add(seller);
+            await db.SaveChangesAsync();
+            // Seed the historical schema without using the current Seller EF mapping.
+            var seller = new Seller { OwnerUserId = user };
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO sellers ("Id", "OwnerUserId", "BusinessName", "SellerType", "Description", "ContactEmail", "ContactPhone", "VerificationStatus", "Status", "CreatedAt", "UpdatedAt")
+                VALUES ({seller.Id}, {user}, {seller.BusinessName}, {(int)seller.SellerType}, {seller.Description}, {seller.ContactEmail}, {seller.ContactPhone}, {(int)seller.VerificationStatus}, {(int)seller.Status}, {seller.CreatedAt}, {seller.UpdatedAt})
+                """);
             var product = new Product { SellerId = seller.Id, CategoryId = CategorySeed.All[2].Id, Name = "Legacy rice", Slug = "legacy" }; db.Products.Add(product); await db.SaveChangesAsync();
             var interest = Guid.NewGuid(); var now = DateTimeOffset.UtcNow;
             await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO customer_interests (\"Id\",\"CustomerId\",\"ProductId\",\"ServiceArea\",\"DesiredQuantity\",\"Active\",\"CreatedAt\",\"UpdatedAt\") VALUES ({interest},{user},{product.Id},{"synthetic"},{2m},{true},{now},{now})");
             await migrator.MigrateAsync("20261107060508_HomeDiscoveryDemands");
             var preserved = await db.Interests.AsNoTracking().Where(i => i.Id == interest).Select(i => new { i.ProductId, i.DemandId, i.DesiredQuantity }).SingleAsync(); Assert.Equal(product.Id, preserved.ProductId); Assert.Null(preserved.DemandId); Assert.Equal(2, preserved.DesiredQuantity);
             await migrator.MigrateAsync();
+            Assert.Equal(SellerTradeType.Retailer, await db.Sellers.AsNoTracking().Where(x => x.Id == seller.Id).Select(x => x.TradeType).SingleAsync());
             var upgraded = await db.Interests.AsNoTracking().SingleAsync(i => i.Id == interest); Assert.Equal(product.Id, upgraded.ProductId); Assert.NotNull(upgraded.DemandId); Assert.Equal(2, upgraded.DesiredQuantity);
             await Assert.ThrowsAsync<NotSupportedException>(() => migrator.MigrateAsync("20261106155504_PersistDataProtectionKeys"));
             Assert.Equal(db.Database.GetMigrations(), await db.Database.GetAppliedMigrationsAsync());
