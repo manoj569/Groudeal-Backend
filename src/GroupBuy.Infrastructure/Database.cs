@@ -138,10 +138,14 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
         ConfigureCustomerAuthentication(b);
         ConfigureDataProtection(b);
         ConfigureCustomerProfile(b);
+        ConfigureInstantOrders(b);
+        ConfigurePhonePeWebhookInbox(b);
+        ConfigurePhonePePaymentLinks(b);
+        ConfigurePhonePeRefundLinks(b);
         foreach (var entity in b.Model.GetEntityTypes()) foreach (var p in entity.GetProperties())
         {
             if (p.ClrType == typeof(decimal) || p.ClrType == typeof(decimal?))
-            { p.SetPrecision(p.Name is "Latitude" or "Longitude" ? 10 : 18); p.SetScale(p.Name.Contains("Price") ? 2 : p.Name is "Latitude" or "Longitude" ? 7 : 3); }
+            { p.SetPrecision(p.Name is "Latitude" or "Longitude" ? 10 : 18); p.SetScale((p.Name.Contains("Price") || p.Name == "TotalAmount") ? 2 : p.Name is "Latitude" or "Longitude" ? 7 : 3); }
             if (p.ClrType == typeof(string) && p.GetMaxLength() is null && p.GetColumnType() is not ("jsonb" or "text")) p.SetMaxLength(4000);
         }
         b.Entity<Category>().HasData(CategorySeed.All);

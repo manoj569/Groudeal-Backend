@@ -181,9 +181,18 @@ public sealed partial class Marketplace : IPhaseOne
     }
     private async Task ApplyPayment(Guid id, ProviderPayment p, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct); var o = await db.PaymentOrders.SingleAsync(x => x.Id == id, ct); var (s, c) = await LockFinancialCampaign(o.CampaignId, ct); await db.Entry(o).ReloadAsync(ct); var now = clock.GetUtcNow();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await ApplyPaymentCore(id, p, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    private async Task ApplyPaymentCore(Guid id, ProviderPayment p, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Payment reconciliation requires an active transaction.");
+        var o = await db.PaymentOrders.SingleAsync(x => x.Id == id, ct); var (s, c) = await LockFinancialCampaign(o.CampaignId, ct); await db.Entry(o).ReloadAsync(ct); var now = clock.GetUtcNow();
         Require(p.OrderId == o.ProviderOrderId && p.AmountMinor == o.MaximumAmountMinor && p.Currency == "INR", "Provider amount mismatch.");
-        if (o.CapturedAtUtc is not null) { Require(o.ProviderPaymentId == p.Id || p.Status != "captured", "Multiple captured payments require operator reconciliation."); await tx.CommitAsync(ct); return; }
+        if (o.CapturedAtUtc is not null) { Require(o.ProviderPaymentId == p.Id || p.Status != "captured", "Multiple captured payments require operator reconciliation."); return; }
         o.ReconciledAtUtc = now; o.ErrorCode = null;
         if (p.Status == "captured")
         {
@@ -201,7 +210,7 @@ public sealed partial class Marketplace : IPhaseOne
         }
         else if (p.Status == "authorized" && o.State is PaymentState.Pending or PaymentState.Creating) o.State = PaymentState.Authorized;
         else if (p.Status == "failed" && o.State is PaymentState.Pending or PaymentState.Creating or PaymentState.Authorized) { o.State = PaymentState.Failed; Notify(o.CustomerId, NotificationType.PilotPaymentFailed, o.Id); Audit(null, "PaymentFailed", o); }
-        o.UpdatedAt = now; await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        o.UpdatedAt = now; await db.SaveChangesAsync(ct);
     }
     private void QueueRefund(PaymentOrder o, string reason, long amount)
     {

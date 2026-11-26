@@ -243,12 +243,19 @@ public sealed class Module3DemandTests(DatabaseFixture fixture) : IClassFixture<
             {
                 var migrator = db.GetService<IMigrator>(); await migrator.MigrateAsync("20261107060508_HomeDiscoveryDemands");
                 db.Users.Add(new() { Id = user, UserName = user.ToString() }); db.UsersProfile.Add(new() { Id = user, DisplayName = "PRIVATE_UPGRADE_MARKER" }); var seller = new Seller { OwnerUserId = user };
-                db.AddRange(seller, new Product { Id = productId, SellerId = seller.Id, CategoryId = CategorySeed.All[2].Id, Name = "Legacy product", Slug = "module3-legacy" }); await db.SaveChangesAsync();
+                await db.SaveChangesAsync();
+                // Seed the historical schema without the current Seller mapping.
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO sellers ("Id", "OwnerUserId", "BusinessName", "SellerType", "Description", "ContactEmail", "ContactPhone", "VerificationStatus", "Status", "CreatedAt", "UpdatedAt")
+                    VALUES ({seller.Id}, {user}, {seller.BusinessName}, {(int)seller.SellerType}, {seller.Description}, {seller.ContactEmail}, {seller.ContactPhone}, {(int)seller.VerificationStatus}, {(int)seller.Status}, {seller.CreatedAt}, {seller.UpdatedAt})
+                    """);
+                db.Products.Add(new Product { Id = productId, SellerId = seller.Id, CategoryId = CategorySeed.All[2].Id, Name = "Legacy product", Slug = "module3-legacy" }); await db.SaveChangesAsync();
                 var now = DateTimeOffset.UtcNow;
                 await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO discovery_demands (\"Id\",\"Title\",\"NormalizedTitle\",\"ServiceArea\",\"CategoryId\",\"IsOpen\",\"CreatedAt\",\"UpdatedAt\") VALUES ({freeId},{"Legacy free need"},{"legacy free need"},{"synthetic-upgrade"},{CategorySeed.All[2].Id},{true},{now},{now})");
                 await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO customer_interests (\"Id\",\"CustomerId\",\"ProductId\",\"DemandId\",\"ServiceArea\",\"DesiredQuantity\",\"Active\",\"CreatedAt\",\"UpdatedAt\") VALUES ({productInterest},{user},{productId},NULL,{"synthetic-upgrade"},{4m},{true},{now},{now}),({freeInterest},{user},NULL,{freeId},{"synthetic-upgrade"},{1m},{true},{now},{now})");
                 db.AuditLogs.Add(new() { ActorUserId = user, EntityType = nameof(DiscoveryDemand), EntityId = freeId, Action = "DiscoveryDemandCreated" }); await db.SaveChangesAsync();
                 await migrator.MigrateAsync(); Assert.False(db.Database.HasPendingModelChanges());
+                Assert.Equal(SellerTradeType.Retailer, (await db.Sellers.AsNoTracking().SingleAsync(x => x.Id == seller.Id)).TradeType);
                 var product = await db.Interests.AsNoTracking().SingleAsync(i => i.Id == productInterest); Assert.Equal(productId, product.ProductId); Assert.NotNull(product.DemandId); Assert.Equal(4, product.DesiredQuantity); Assert.Null(product.RequestedQuantity);
                 Assert.Equal(freeId, (await db.Interests.AsNoTracking().SingleAsync(i => i.Id == freeInterest)).DemandId); Assert.Equal(user, (await db.DiscoveryDemands.SingleAsync(d => d.Id == freeId)).CreatedBy);
                 Assert.Throws<NotSupportedException>(() => migrator.GenerateScript(db.Database.GetMigrations().Last(), "20261107060508_HomeDiscoveryDemands"));

@@ -43,6 +43,10 @@ BEGIN
  EXECUTE format('GRANT INSERT, UPDATE ON discovery_demands TO %I', runtime_role);
  EXECUTE format('GRANT INSERT, UPDATE, DELETE ON customer_addresses TO %I', runtime_role);
  EXECUTE format('GRANT INSERT, UPDATE ON support_tickets TO %I', runtime_role);
+ EXECUTE format('GRANT INSERT, UPDATE ON instant_orders TO %I', runtime_role);
+ EXECUTE format('GRANT INSERT, UPDATE ON phonepe_webhook_inbox TO %I', runtime_role);
+ EXECUTE format('GRANT INSERT, UPDATE ON phonepe_payment_links TO %I', runtime_role);
+ EXECUTE format('GRANT INSERT, UPDATE ON phonepe_refund_links TO %I', runtime_role);
  -- Draft-only tier replacement is permitted; financial/audit rows remain durable.
  EXECUTE format('GRANT DELETE ON campaign_price_tiers TO %I', runtime_role);
  EXECUTE format('GRANT INSERT, DELETE ON identity_user_roles TO %I', runtime_role);

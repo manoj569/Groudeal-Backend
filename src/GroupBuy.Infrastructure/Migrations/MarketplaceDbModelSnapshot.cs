@@ -803,6 +803,92 @@ namespace GroupBuy.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.InstantOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("PaidAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProductVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SellerLocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("UnitPriceSnapshot")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
+
+                    b.HasIndex("CustomerId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("SellerId", "ProductVariantId");
+
+                    b.HasIndex("SellerId", "SellerLocationId");
+
+                    b.HasIndex("ProductVariantId", "Status", "ExpiresAtUtc");
+
+                    b.HasIndex("SellerId", "Status", "CreatedAt");
+
+                    b.ToTable("instant_orders", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_instant_order_amount", "\"UnitPriceSnapshot\" > 0 AND \"TotalAmount\" > 0");
+
+                            t.HasCheckConstraint("ck_instant_order_quantity", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("ck_instant_order_status", "\"Status\" BETWEEN 0 AND 7");
+                        });
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.InternalNotification", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1185,6 +1271,272 @@ namespace GroupBuy.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("payment_webhooks", (string)null);
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.PhonePePaymentLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CheckoutExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CheckoutState")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long>("ExpectedAmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("InitiationCompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("InitiationStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("InstantOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MerchantAccountId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("MerchantOrderId")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)");
+
+                    b.Property<Guid?>("PaymentOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ProviderOrderCreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProviderOrderId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstantOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("CheckoutState", "CheckoutExpiresAtUtc");
+
+                    b.HasIndex("CheckoutState", "InitiationStartedAtUtc");
+
+                    b.HasIndex("Environment", "MerchantAccountId", "MerchantOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("Environment", "MerchantAccountId", "ProviderOrderId")
+                        .IsUnique();
+
+                    b.ToTable("phonepe_payment_links", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_phonepe_link_amount", "\"ExpectedAmountMinor\" >= 100");
+
+                            t.HasCheckConstraint("ck_phonepe_link_checkout_ready", "\"CheckoutState\" <> 2\r\nOR\r\n(\r\n    \"ProviderOrderId\" IS NOT NULL\r\n    AND\r\n    \"CheckoutUrl\" IS NOT NULL\r\n    AND\r\n    length(trim(\"CheckoutUrl\")) > 0\r\n    AND\r\n    \"CheckoutExpiresAtUtc\" IS NOT NULL\r\n    AND\r\n    \"InitiationCompletedAtUtc\" IS NOT NULL\r\n)");
+
+                            t.HasCheckConstraint("ck_phonepe_link_checkout_state", "\"CheckoutState\" BETWEEN 0 AND 4");
+
+                            t.HasCheckConstraint("ck_phonepe_link_checkout_url_expiry", "(\"CheckoutUrl\" IS NULL) =\r\n(\"CheckoutExpiresAtUtc\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_phonepe_link_currency", "\"Currency\" = 'INR'");
+
+                            t.HasCheckConstraint("ck_phonepe_link_environment", "\"Environment\" IN ('UAT', 'PRODUCTION')");
+
+                            t.HasCheckConstraint("ck_phonepe_link_initiation_chronology", "\"InitiationCompletedAtUtc\" IS NULL\r\nOR\r\n(\r\n    \"InitiationStartedAtUtc\" IS NOT NULL\r\n    AND\r\n    \"InitiationCompletedAtUtc\" >=\r\n        \"InitiationStartedAtUtc\"\r\n)");
+
+                            t.HasCheckConstraint("ck_phonepe_link_initiation_started", "\"CheckoutState\" NOT IN (1, 2, 3)\r\nOR\r\n\"InitiationStartedAtUtc\" IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_phonepe_link_order_type", "(\r\n    (\"PaymentOrderId\" IS NOT NULL AND\r\n     \"InstantOrderId\" IS NULL)\r\n    OR\r\n    (\"PaymentOrderId\" IS NULL AND\r\n     \"InstantOrderId\" IS NOT NULL)\r\n)");
+
+                            t.HasCheckConstraint("ck_phonepe_link_provider_creation", "(\"ProviderOrderId\" IS NULL) =\r\n(\"ProviderOrderCreatedAtUtc\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_phonepe_link_references", "length(trim(\"MerchantAccountId\")) > 0\r\nAND\r\nlength(trim(\"MerchantOrderId\")) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.PhonePeRefundLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("MerchantRefundId")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)");
+
+                    b.Property<Guid?>("PaymentRefundId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PhonePePaymentLinkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ProviderRefundId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Status")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MerchantRefundId")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentRefundId")
+                        .IsUnique();
+
+                    b.HasIndex("PhonePePaymentLinkId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("PhonePePaymentLinkId", "ProviderRefundId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("phonepe_refund_links", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_phonepe_refund_amount", "\"AmountMinor\" > 0");
+
+                            t.HasCheckConstraint("ck_phonepe_refund_completed", "(\"Status\" = 2) =\r\n(\"CompletedAtUtc\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_phonepe_refund_completed_reference", "\"Status\" <> 2\r\nOR\r\n(\r\n    \"ProviderRefundId\" IS NOT NULL\r\n    AND\r\n    length(trim(\"ProviderRefundId\")) > 0\r\n)");
+
+                            t.HasCheckConstraint("ck_phonepe_refund_reference", "length(trim(\"MerchantRefundId\")) > 0\r\nAND\r\nlength(trim(\"IdempotencyKey\")) > 0");
+
+                            t.HasCheckConstraint("ck_phonepe_refund_status", "\"Status\" BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.PhonePeWebhookInbox", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DeduplicationKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("LeaseToken")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("LockedUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MerchantOrderId")
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)");
+
+                    b.Property<string>("MerchantRefundId")
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)");
+
+                    b.Property<DateTimeOffset?>("NextRetryAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ProcessingStatus")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ProviderReferenceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeduplicationKey")
+                        .IsUnique();
+
+                    b.HasIndex("MerchantOrderId");
+
+                    b.HasIndex("MerchantRefundId");
+
+                    b.HasIndex("ProcessingStatus", "LockedUntilUtc");
+
+                    b.HasIndex("ProcessingStatus", "NextRetryAtUtc", "ReceivedAtUtc");
+
+                    b.ToTable("phonepe_webhook_inbox", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_phonepe_webhook_attempts", "\"AttemptCount\" >= 0");
+
+                            t.HasCheckConstraint("ck_phonepe_webhook_lease", "(\"ProcessingStatus\" = 1) = (\"LeaseToken\" IS NOT NULL AND \"LockedUntilUtc\" IS NOT NULL) AND (\"LeaseToken\" IS NULL) = (\"LockedUntilUtc\" IS NULL)");
+
+                            t.HasCheckConstraint("ck_phonepe_webhook_processed", "(\"ProcessingStatus\" = 2) = (\"ProcessedAtUtc\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_phonepe_webhook_reference", "\"MerchantOrderId\" IS NOT NULL OR \"MerchantRefundId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_phonepe_webhook_status", "\"ProcessingStatus\" BETWEEN 0 AND 3");
+                        });
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.PickupRecord", b =>
@@ -2213,6 +2565,35 @@ namespace GroupBuy.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.InstantOrder", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "ProductVariantId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.SellerLocation", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "SellerLocationId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.InternalNotification", b =>
                 {
                     b.HasOne("GroupBuy.Domain.User", null)
@@ -2283,6 +2664,33 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.HasOne("GroupBuy.Domain.PaymentOrder", null)
                         .WithMany()
                         .HasForeignKey("PaymentOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.PhonePePaymentLink", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.InstantOrder", null)
+                        .WithMany()
+                        .HasForeignKey("InstantOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.PaymentOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.PhonePeRefundLink", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.PaymentRefund", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentRefundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.PhonePePaymentLink", null)
+                        .WithMany()
+                        .HasForeignKey("PhonePePaymentLinkId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
