@@ -230,49 +230,39 @@ public sealed class PhonePePaymentLinkService(
         }
 
         var scope = GetScope();
+        if (db.Database.CurrentTransaction is not null)
+            throw new InvalidOperationException("Provider binding requires its own transaction.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var link = await FindAsync(merchantOrderId, cancellationToken)
+            ?? throw new InvalidOperationException("PhonePe payment link not found.");
+
+        if (link.ProviderOrderId is not null && link.ProviderOrderId != providerOrderId)
+            throw new InvalidOperationException("PhonePe provider order reference mismatch.");
+
+        if (link.PaymentOrderId is Guid orderId)
+        {
+            // Update only the reference, preserving concurrent financial state transitions.
+            var updated = await db.PaymentOrders.Where(o => o.Id == orderId &&
+                o.Provider == ProviderName && o.MaximumAmountMinor == link.ExpectedAmountMinor &&
+                (o.ProviderOrderId == null || o.ProviderOrderId == providerOrderId))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(o => o.ProviderOrderId, providerOrderId), cancellationToken);
+            if (updated != 1)
+                throw new InvalidOperationException("Local payment order mismatch.");
+        }
 
         var now = clock.GetUtcNow();
-
-        var affected = await db.PhonePePaymentLinks
-            .Where(x =>
-                x.Environment == scope.Environment &&
-                x.MerchantAccountId ==
-                    scope.MerchantAccountId &&
-                x.MerchantOrderId == merchantOrderId &&
-                x.ProviderOrderId == null)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(
-                        x => x.ProviderOrderId,
-                        providerOrderId)
-                    .SetProperty(
-                        x => x.ProviderOrderCreatedAtUtc,
-                        (DateTimeOffset?)now),
-                cancellationToken);
-
-        if (affected == 1)
+        var affected = await db.PhonePePaymentLinks.Where(x => x.Id == link.Id && x.ProviderOrderId == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.ProviderOrderId, providerOrderId)
+                .SetProperty(x => x.ProviderOrderCreatedAtUtc, (DateTimeOffset?)now), cancellationToken);
+        if (affected != 1)
         {
-            return;
+            var existing = await FindAsync(merchantOrderId, cancellationToken);
+            if (existing?.ProviderOrderId != providerOrderId)
+                throw new InvalidOperationException("PhonePe provider order reference mismatch.");
         }
-
-        var existing = await FindAsync(
-            merchantOrderId,
-            cancellationToken);
-
-        if (existing is null)
-        {
-            throw new InvalidOperationException(
-                "PhonePe payment link not found.");
-        }
-
-        if (!string.Equals(
-                existing.ProviderOrderId,
-                providerOrderId,
-                StringComparison.Ordinal))
-        {
-            throw new InvalidOperationException(
-                "PhonePe provider order reference mismatch.");
-        }
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private (

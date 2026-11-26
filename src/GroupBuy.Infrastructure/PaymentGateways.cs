@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using GroupBuy.Application;
 using GroupBuy.Domain;
+using GroupBuy.Infrastructure.Payments.PhonePe;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,9 +20,10 @@ public static class PilotConfiguration
     public static void Validate(IConfiguration c,IHostEnvironment env)
     {
         if(env.IsProduction() && c["Payments:Provider"]=="Sandbox") throw new InvalidOperationException("Sandbox payments are forbidden in Production.");
-        if(!c.GetValue("Pilot:Enabled",false)) return;
         var isolated=env.IsDevelopment() || env.IsEnvironment("Testing");
-        if(!isolated && (!c.GetValue("Payments:Enabled",false) || c["Payments:Provider"]!="Razorpay" || c["Payments:Razorpay:Mode"]!="Test")) throw new InvalidOperationException("Controlled pilot requires enabled Razorpay Test Mode payments.");
+        ValidatePhonePe(c, isolated);
+        if(!c.GetValue("Pilot:Enabled",false)) return;
+        if(!isolated && !c.GetValue("PhonePe:GroupCheckoutEnabled",false) && (!c.GetValue("Payments:Enabled",false) || c["Payments:Provider"]!="Razorpay" || c["Payments:Razorpay:Mode"]!="Test")) throw new InvalidOperationException("Controlled pilot requires enabled Razorpay Test Mode payments.");
         if(c.GetValue("Payments:Enabled",false))
         {
             if(c["Payments:Provider"]=="Razorpay") ValidateRazorpay(c);
@@ -34,6 +36,50 @@ public static class PilotConfiguration
         var fee=c.GetValue<long?>("Pilot:DeliveryFeeMinor");
         if(fee is <0 or >100000 || (pilotActivation && (fee is null || !c.GetValue("Pilot:DeliveryFeeApproved",false)))) throw new InvalidOperationException("Configure an explicit approved delivery fee.");
     }
+    private static void ValidatePhonePe(IConfiguration c, bool isolated)
+    {
+        // Preserve isolated synthetic test configurations.
+        if (isolated) return;
+        bool On(string name) => c.GetValue<bool>("PhonePe:" + name);
+        var dependent = new[] { "CheckoutEnabled", "GroupCheckoutEnabled", "WebhookEnabled",
+            "WorkerEnabled", "RecoveryEnabled", "RefundDispatchEnabled", "RefundRecoveryEnabled" };
+        if (!On("Enabled"))
+        {
+            if (dependent.Any(On) || c.GetValue<bool>("Commerce:InstantCheckoutEnabled"))
+                throw new InvalidOperationException("PhonePe dependent features require enabled integration.");
+            return;
+        }
+        var options = c.GetSection("PhonePe").Get<PhonePeOptions>() ?? new PhonePeOptions();
+        options.Validate();
+        if (!string.Equals(options.Environment.Trim(), "PRODUCTION", StringComparison.OrdinalIgnoreCase) ||
+            !On("LiveApproved") || !On("ReadinessApproved"))
+            throw new InvalidOperationException("PhonePe production activation requires explicit live and readiness approvals.");
+        var account = c["PhonePe:MerchantAccountId"]?.Trim();
+        if (string.IsNullOrWhiteSpace(account) || account == "PENDING" || account.Length > 128)
+            throw new InvalidOperationException("Configure the verified PhonePe merchant account.");
+        if (On("WorkerEnabled") && !On("WebhookEnabled"))
+            throw new InvalidOperationException("PhonePe worker requires webhook configuration.");
+        if ((On("RecoveryEnabled") || On("RefundDispatchEnabled") || On("RefundRecoveryEnabled")) &&
+            (!On("WorkerEnabled") || !On("WebhookEnabled")))
+            throw new InvalidOperationException("PhonePe recovery and refunds require reconciliation workers.");
+        if (On("RefundDispatchEnabled") && !On("RefundRecoveryEnabled"))
+            throw new InvalidOperationException("PhonePe refund dispatch requires refund recovery.");
+        if (On("GroupCheckoutEnabled") && (!On("CheckoutEnabled") || !c.GetValue<bool>("Pilot:Enabled")))
+            throw new InvalidOperationException("PhonePe group checkout requires the approved pilot and checkout.");
+        if (c.GetValue<bool>("Commerce:InstantCheckoutEnabled") && !On("CheckoutEnabled"))
+            throw new InvalidOperationException("Instant checkout requires PhonePe checkout.");
+        if (On("CheckoutEnabled"))
+        {
+            options.ValidatePaymentConfiguration();
+            if (!On("WebhookEnabled") || !On("WorkerEnabled") || !On("RecoveryEnabled") ||
+                !On("RefundDispatchEnabled") || !On("RefundRecoveryEnabled"))
+                throw new InvalidOperationException("PhonePe checkout requires all reconciliation and refund workers.");
+            var hosts = (c["PhonePe:AllowedCheckoutHosts"] ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (hosts.Length == 0 || hosts.Any(h => Uri.CheckHostName(h) != UriHostNameType.Dns || h.Contains('*')))
+                throw new InvalidOperationException("Configure explicit verified PhonePe checkout hosts.");
+        }
+    }
+
     public static void ValidateRazorpay(IConfiguration c)
     {
         var mode=c["Payments:Razorpay:Mode"];

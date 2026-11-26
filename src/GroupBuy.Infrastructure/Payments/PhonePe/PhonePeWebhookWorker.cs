@@ -124,6 +124,14 @@ public sealed class PhonePeWebhookWorker(
                         ?? throw new InvalidOperationException(
                             "Payment mapping not found.");
 
+                    if (link.ExpectedAmountMinor != verification.AmountInPaise)
+                        throw new InvalidOperationException("Verified payment amount mismatch.");
+
+                    if (link.ProviderOrderId is null)
+                        await paymentLinks.BindProviderOrderAsync(
+                            verification.MerchantReferenceId,
+                            verification.ProviderReferenceId, stoppingToken);
+
                     if (link.PaymentOrderId.HasValue &&
                         !link.InstantOrderId.HasValue)
                     {

@@ -64,6 +64,13 @@ public static class InstantOrderEndpoints
                 id,
                 ct));
 
+        orders.MapGet("/{id:guid}/payment-status", async (Guid id, HttpContext c, Marketplace s, CancellationToken ct) =>
+        {
+            c.Response.Headers.CacheControl = "no-store";
+            var order = await s.GetInstantOrder(Actor(c), id, ct);
+            return Results.Ok(new { order.Id, order.Status, order.PaidAtUtc, order.TotalAmount, order.Currency, order.ExpiresAtUtc });
+        });
+
         orders.MapPost(
             "/{id:guid}/cancel",
             (

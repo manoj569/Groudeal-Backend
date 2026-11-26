@@ -56,6 +56,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
         var protectedPort = loopbackHost && settings.Port == 55432;
         if (protectedDatabase || protectedHost || protectedPort)
             throw new InvalidOperationException("GROUPBUY_TEST_POSTGRES cannot target the protected Sprint 5.1 database endpoint.");
+        if (hosts.Length != 1 || !loopbackHost)
+            throw new InvalidOperationException("Integration tests require a single loopback PostgreSQL endpoint.");
     }
     internal static string CreateTestRuntimePassword() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     internal static NpgsqlConnectionStringBuilder CreateRuntimeConnectionSettings(string baseConnection, string username, string password) =>

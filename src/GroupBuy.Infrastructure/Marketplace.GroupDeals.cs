@@ -160,7 +160,7 @@ public sealed partial class Marketplace : IGroupDeals
             c.OriginatingDemandId is not null && await OriginInterests(c.OriginatingDemandId.Value).AnyAsync(i => i.CustomerId == actor.UserId, ct),
             activeOrders, await paid.CountAsync(o => o.CustomerId == actor.UserId, ct));
         var ownerActive = await db.UsersProfile.AnyAsync(u => u.Id == seller.OwnerUserId && u.Status == AccountStatus.Active, ct);
-        string? reason = !config.GetValue<bool>("Pilot:Enabled") || !gateway.Available ? "payments_unavailable"
+        string? reason = !config.GetValue<bool>("Pilot:Enabled") || !GroupPaymentsAvailable ? "payments_unavailable"
             : !ownerActive ? "seller_unavailable" : !FinancialOpen(c) || now < c.StartsAtUtc || now >= c.ExpiresAtUtc ? "deal_closed"
             : available < c.MinimumReservationQuantity ? "capacity_unavailable" : activeOrders > 0 ? "already_joined"
             : fulfillment.Count == 0 ? "fulfillment_unavailable" : actor is null ? "authentication_required" : null;

@@ -17,6 +17,14 @@ public sealed class TestDatabaseSafetyTests
         Assert.DoesNotContain("Username=test", error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Host=remote.example.invalid;Database=postgres;Username=test")]
+    [InlineData("Host=localhost,remote.example.invalid;Database=postgres;Username=test")]
+    public void TestDatabaseOverrideRejectsRemoteEndpoints(string connectionString)
+    {
+        Assert.Throws<InvalidOperationException>(() => DatabaseFixture.ValidateAdminConnectionIsolated(connectionString));
+    }
+
     [Fact]
     public void TestDatabaseOverrideAllowsDisposableLocalPostgresEndpoint()
     {

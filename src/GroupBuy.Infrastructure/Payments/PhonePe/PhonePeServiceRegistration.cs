@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GroupBuy.Infrastructure.Payments.PhonePe;
@@ -109,6 +109,10 @@ public static class PhonePeServiceRegistration
             PhonePeWebhookWorker>();
 
         services.AddScoped<PhonePeCheckoutInitiationService>();
+
+        services.AddHostedService<PhonePeRecoveryWorker>();
+        services.AddHostedService<PhonePeRefundDispatchWorker>();
+        services.AddHostedService<PhonePeRefundRecoveryWorker>();
 
         return services;
     }

@@ -62,6 +62,9 @@ public sealed class PhonePeCheckoutPreparationService(
                 "PhonePe checkout is disabled.");
         }
 
+        if (!isInstant && !configuration.GetValue<bool>("PhonePe:GroupCheckoutEnabled"))
+            throw new InvalidOperationException("PhonePe group checkout is disabled.");
+
         options.Value.ValidatePaymentConfiguration();
 
         if (customerId == Guid.Empty ||
