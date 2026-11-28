@@ -20,8 +20,7 @@ public sealed partial class Marketplace
 
     private async Task<decimal> FreeInventory(Guid variant, CancellationToken ct)
     {
-        var available = await db.Inventories.Where(i => i.ProductVariantId == variant).Select(i => (decimal?)i.AvailableQuantity).SingleOrDefaultAsync(ct) ?? 0;
-        return available - await db.Campaigns.Where(c => c.ProductVariantId == variant).SumAsync(c => c.CommittedQuantity, ct) - await InstantCommitted(variant, ct);
+        return await InventoryAvailability.Free(db, variant, clock.GetUtcNow()).SingleOrDefaultAsync(ct);
     }
 
     private async Task CheckOperationalResources(Seller seller, GroupBuyCampaign c, CancellationToken ct)

@@ -157,6 +157,84 @@ namespace GroupBuy.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.CatalogImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AltText")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ByteLength")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" AND \"Kind\" = 'category'");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique();
+
+                    b.HasIndex("ProductId", "SortOrder")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" AND \"Kind\" = 'product'");
+
+                    b.HasIndex("SellerId", "Kind")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" AND \"ProductId\" IS NULL AND \"CategoryId\" IS NULL");
+
+                    b.HasIndex("SellerId", "ProductId");
+
+                    b.ToTable("catalog_images", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_image_bounds", "\"SortOrder\" BETWEEN 0 AND 9 AND \"Width\" BETWEEN 1 AND 4096 AND \"Height\" BETWEEN 1 AND 4096 AND \"ByteLength\" BETWEEN 1 AND 2097152");
+
+                            t.HasCheckConstraint("ck_image_owner", "(\"Kind\" = 'product' AND \"SellerId\" IS NOT NULL AND \"ProductId\" IS NOT NULL AND \"CategoryId\" IS NULL) OR (\"Kind\" IN ('logo','banner') AND \"SellerId\" IS NOT NULL AND \"ProductId\" IS NULL AND \"CategoryId\" IS NULL) OR (\"Kind\" = 'category' AND \"CategoryId\" IS NOT NULL AND \"SellerId\" IS NULL AND \"ProductId\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2454,6 +2532,25 @@ namespace GroupBuy.Infrastructure.Migrations
                         .HasForeignKey("CampaignId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CatalogImage", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.Product", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "ProductId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.Category", b =>

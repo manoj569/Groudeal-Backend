@@ -11,6 +11,15 @@ internal sealed class DealRow
     public Guid Id { get; init; }
     public Guid ProductId { get; init; }
     public Guid CategoryId { get; init; }
+    public Guid SellerId { get; init; }
+    public Guid VariantId { get; init; }
+    public string VariantName { get; init; } = "";
+    public UnitOfMeasure Unit { get; init; }
+    public decimal UnitQuantity { get; init; }
+    public decimal Reserved { get; init; }
+    public decimal Committed { get; init; }
+    public decimal Available { get; init; }
+    public DateTimeOffset Starts { get; init; }
     public string Title { get; init; } = "";
     public string ProductName { get; init; } = "";
     public string SellerName { get; init; } = "";
@@ -34,8 +43,10 @@ internal sealed class DemandRow
     public DateTimeOffset Updated { get; init; }
 }
 
-public sealed class DiscoveryQueries(MarketplaceDb db, IConfiguration config, TimeProvider clock, IPaymentGateway gateway, DiscoveryAreas areas)
+public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration config, TimeProvider clock, IPaymentGateway gateway, DiscoveryAreas areas)
 {
+    internal bool VerificationOnly => config.GetValue<bool>("Operations:ReadOnlyVerificationMode");
+
     internal IQueryable<Product> Products(DiscoveryLocation location, Guid? category)
     {
         var codes = areas.PostalCodes(location);
@@ -51,7 +62,9 @@ public sealed class DiscoveryQueries(MarketplaceDb db, IConfiguration config, Ti
     {
         var now = clock.GetUtcNow(); var products = Products(location, category);
         var codes = areas.PostalCodes(location);
-        var enabled = config.GetValue("Pilot:Enabled", false) && gateway.Available;
+        var paymentAvailable = config.GetValue<bool>("PhonePe:GroupCheckoutEnabled")
+            ? config.GetValue<bool>("PhonePe:Enabled") && config.GetValue<bool>("PhonePe:CheckoutEnabled") : gateway.Available;
+        var enabled = config.GetValue("Pilot:Enabled", false) && paymentAvailable;
         var orders = db.PaymentOrders.AsNoTracking();
         return from c in db.Campaigns.AsNoTracking()
                join v in db.Variants.AsNoTracking() on c.ProductVariantId equals v.Id
@@ -74,6 +87,10 @@ public sealed class DiscoveryQueries(MarketplaceDb db, IConfiguration config, Ti
                    Id = c.Id,
                    ProductId = p.Id,
                    CategoryId = p.CategoryId,
+                   SellerId = s.Id, VariantId=v.Id, VariantName=v.VariantName, Unit=v.UnitOfMeasure, UnitQuantity=v.UnitQuantity,
+                   Reserved=c.ReservedQuantity, Committed=c.CommittedQuantity, Starts=c.StartsAtUtc,
+                   Available=c.TargetQuantity-c.ReservedQuantity-(orders.Where(o=>o.CampaignId==c.Id && o.ExpiresAtUtc>now &&
+                       (o.State==PaymentState.Creating || o.State==PaymentState.Pending || o.State==PaymentState.Authorized)).Sum(o=>(decimal?)o.Quantity) ?? 0),
                    Title = c.Title,
                    ProductName = p.Name,
                    SellerName = s.BusinessName,
@@ -145,13 +162,14 @@ public sealed class DiscoveryQueries(MarketplaceDb db, IConfiguration config, Ti
                     && (d.CategoryId == c.Id || db.Categories.Any(child => child.Id == d.CategoryId && child.ParentCategoryId == c.Id && child.IsActive))
                     && db.Interests.Any(i => i.DemandId == d.Id && i.Active && db.UsersProfile.Any(u => u.Id == i.CustomerId && u.Status == AccountStatus.Active)))))
             .OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
-            .Select(c => new DiscoveryCategory { Id = c.Id, ParentCategoryId = c.ParentCategoryId, Name = c.Name, Slug = c.Slug, Description = c.Description, IsDiscoverable = true });
+            .Select(c => new DiscoveryCategory { Id = c.Id, ParentCategoryId = c.ParentCategoryId, Name = c.Name, Slug = c.Slug, Description = c.Description, IsDiscoverable = true, SortOrder=c.SortOrder });
     }
 
     internal async Task<IReadOnlyList<DealCard>> Cards(IReadOnlyList<DealRow> rows, DiscoveryLocation location, CancellationToken ct)
     {
         var ids = rows.Select(r => r.Id).ToArray();
         var tiers = await db.PriceTiers.AsNoTracking().Where(t => ids.Contains(t.CampaignId)).OrderBy(t => t.Quantity).ToListAsync(ct);
+        var images = await ProductImages(rows.Select(r=>r.ProductId).Distinct().ToArray(),ct);
         var delivery = config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0 && config.GetValue("Pilot:DeliveryFeeApproved", false);
         return rows.Select(r =>
         {
@@ -163,7 +181,9 @@ public sealed class DiscoveryQueries(MarketplaceDb db, IConfiguration config, Ti
                 reference.HasValue ? decimal.Round((reference.Value - price) / reference.Value * 100, 2) : null,
                 r.PaidQuantity, prices[0].Quantity, r.Target, next?.Quantity, next?.UnitPrice,
                 Math.Min(100, decimal.Round(r.PaidQuantity / prices[0].Quantity * 100, 2)), r.Status, r.Published,
-                r.Ends, r.ServiceArea, location.DisplayName!, true, delivery && r.ProductType == ProductType.Physical);
+                r.Ends, r.ServiceArea, location.DisplayName!, true, delivery && r.ProductType == ProductType.Physical,
+                r.SellerId,r.VariantId,r.VariantName,r.Unit,r.UnitQuantity,r.Reserved,r.Committed,r.Available,r.Starts,
+                images.GetValueOrDefault(r.ProductId),prices.Select(t=>new GroupDealTier(t.Quantity,t.UnitPrice)).ToArray());
         }).ToArray();
     }
 }

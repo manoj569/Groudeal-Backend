@@ -19,7 +19,7 @@ using Npgsql;
 
 namespace GroupBuy.IntegrationTests;
 
-public sealed class DiscoveryTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>
+public sealed partial class DiscoveryTests(DatabaseFixture fixture) : IClassFixture<DatabaseFixture>
 {
     private static int sequence;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };

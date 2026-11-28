@@ -37,22 +37,31 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
     private async Task<SellerReviewResponse> ReviewDto(Seller s, CancellationToken ct) => new(s.Id, s.OwnerUserId, s.BusinessName, s.ContactEmail, s.ContactPhone, s.FssaiRegistrationNumber, s.VerificationStatus, (await db.Locations.Where(x => x.SellerId == s.Id).ToListAsync(ct)).Select(Pickup).ToArray(), s.TradeType);
     private static CampaignResponse CampaignDto(GroupBuyCampaign c) => new(c.Id, c.SellerId, c.ProductVariantId, c.SellerLocationId, c.Title, c.Description, c.ReferenceUnitPrice, c.GroupUnitPrice, c.TargetQuantity, c.ReservedQuantity, c.Progress, c.MinimumReservationQuantity, c.MaximumReservationQuantity, c.StartsAtUtc, c.ExpiresAtUtc, c.Status, c.UsesTierPricing);
     private static ReservationResponse ReservationDto(GroupBuyReservation r, GroupBuyCampaign c) => new(r.Id, r.CampaignId, r.Quantity, r.UnitPriceSnapshot, r.TotalPriceSnapshot, r.Status, r.CreatedAt, c.Progress, c.UsesTierPricing);
-    private async Task<ProductResponse> ProductDto(Product p, CancellationToken ct) => new(p.Id, p.SellerId, p.CategoryId, p.Name, p.Slug, p.Description, p.ProductType, (await db.Variants.Where(x => x.ProductId == p.Id && x.IsActive).ToListAsync(ct)).Select(v => new VariantResponse(v.Id, v.SKU, v.VariantName, v.UnitOfMeasure, v.UnitQuantity, v.AttributesJson)).ToArray());
+    private async Task<ProductResponse> ProductDto(Product p, CancellationToken ct)
+    {
+        var gallery=await ProductGallery(p.Id,ct);
+        return new(p.Id,p.SellerId,p.CategoryId,p.Name,p.Slug,p.Description,p.ProductType,
+            (await db.Variants.AsNoTracking().Where(x=>x.ProductId==p.Id && x.IsActive).ToListAsync(ct)).Select(v=>new VariantResponse(v.Id,v.SKU,v.VariantName,v.UnitOfMeasure,v.UnitQuantity,v.AttributesJson)).ToArray(),gallery.FirstOrDefault()?.Url,gallery);
+    }
     private IQueryable<Product> PublicProducts => PublicCatalog.Products(db);
     private IQueryable<GroupBuyCampaign> PublicCampaigns => db.Campaigns.Where(c => c.Status != CampaignStatus.Draft && c.Status != CampaignStatus.PendingApproval && db.Sellers.Any(s => s.Id == c.SellerId && s.Status == ResourceStatus.Active && s.VerificationStatus == VerificationStatus.Approved) && db.Variants.Any(v => v.Id == c.ProductVariantId && v.IsActive && PublicProducts.Any(p => p.Id == v.ProductId)));
     public async Task<PageResponse<CategoryResponse>> Categories(PageRequest page, CancellationToken ct)
     {
-        Page(page); var q = db.Categories.Where(x => x.IsActive); var total = await q.CountAsync(ct);
-        return new(await q.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Skip(page.Offset).Take(page.PageSize).Select(x => new CategoryResponse(x.Id, x.ParentCategoryId, x.Name, x.Slug, x.Description)).ToListAsync(ct), page.Page, page.PageSize, total);
+        Page(page); var q = db.Categories.AsNoTracking().Where(x => x.IsActive && (x.ParentCategoryId==null || db.Categories.Any(p=>p.Id==x.ParentCategoryId && p.IsActive))); var total = await q.CountAsync(ct);
+        return new(await CategoryImages(await q.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Skip(page.Offset).Take(page.PageSize).Select(x => new CategoryResponse(x.Id, x.ParentCategoryId, x.Name, x.Slug, x.Description,x.SortOrder,x.IsActive,null)).ToListAsync(ct),ct), page.Page, page.PageSize, total);
     }
-    public async Task<CategoryResponse> Category(string slug, CancellationToken ct) => await db.Categories.Where(x => x.Slug == slug && x.IsActive).Select(x => new CategoryResponse(x.Id, x.ParentCategoryId, x.Name, x.Slug, x.Description)).SingleOrDefaultAsync(ct) ?? throw Missing();
+    public async Task<CategoryResponse> Category(string slug, CancellationToken ct)
+    {
+        var row=await db.Categories.AsNoTracking().Where(x=>x.Slug==slug && x.IsActive).Select(x=>new CategoryResponse(x.Id,x.ParentCategoryId,x.Name,x.Slug,x.Description,x.SortOrder,x.IsActive,null)).SingleOrDefaultAsync(ct)??throw Missing();
+        return (await CategoryImages([row],ct)).Single();
+    }
     public async Task<PageResponse<SellerResponse>> Sellers(PageRequest page, CancellationToken ct)
     {
-        Page(page); var q = db.Sellers.Where(x => x.TradeType == SellerTradeType.Retailer && x.Status == ResourceStatus.Active && x.VerificationStatus == VerificationStatus.Approved); var total = await q.CountAsync(ct);
+        Page(page); var q = PublicCatalog.Sellers(db).AsNoTracking(); var total = await q.CountAsync(ct);
         var items = new List<SellerResponse>(); foreach (var s in await q.OrderBy(x => x.Id).Skip(page.Offset).Take(page.PageSize).ToListAsync(ct)) items.Add(await SellerDto(s, ct));
         return new(items, page.Page, page.PageSize, total);
     }
-    public async Task<SellerResponse> Seller(Guid id, CancellationToken ct) => await SellerDto(await db.Sellers.SingleOrDefaultAsync(x => x.Id == id && x.TradeType == SellerTradeType.Retailer && x.Status == ResourceStatus.Active && x.VerificationStatus == VerificationStatus.Approved, ct) ?? throw Missing(), ct);
+    public async Task<SellerResponse> Seller(Guid id, CancellationToken ct) => await SellerDto(await PublicCatalog.Sellers(db).AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing(), ct);
     public async Task<SellerResponse> SaveSeller(Actor actor, SellerRequest request, bool create, CancellationToken ct)
     {
         Validate.With(request, new SellerValidator());
@@ -77,9 +86,9 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
     }
     public async Task<PageResponse<ProductResponse>> Products(PageRequest page, CancellationToken ct)
     {
-        Page(page); var q = PublicProducts; var total = await q.CountAsync(ct); var items = new List<ProductResponse>();
-        foreach (var p in await q.OrderBy(x => x.Id).Skip(page.Offset).Take(page.PageSize).ToListAsync(ct)) items.Add(await ProductDto(p, ct));
-        return new(items, page.Page, page.PageSize, total);
+        Page(page); var q = PublicProducts.AsNoTracking(); var total = await q.CountAsync(ct);
+        var rows=await q.OrderBy(x=>x.Id).Skip(page.Offset).Take(page.PageSize).ToListAsync(ct);
+        return new(await ProductCards(rows,ct), page.Page, page.PageSize, total);
     }
     public async Task<ProductResponse> Product(Guid id, CancellationToken ct) => await ProductDto(await PublicProducts.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing(), ct);
     public async Task<ProductResponse> SaveProduct(Actor actor, Guid? id, ProductRequest request, CancellationToken ct)

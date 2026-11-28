@@ -153,7 +153,7 @@ public sealed partial class Marketplace : IGroupDeals
         var pickupLocation = await db.Locations.AsNoTracking().Where(l => l.Id == c.SellerLocationId && l.IsActive && l.IsPickupEnabled)
             .Select(l => new PickupResponse(l.Id, l.AddressLine1, l.AddressLine2, l.Area, l.City, l.State, l.PostalCode)).SingleOrDefaultAsync(ct);
         if (pickupLocation is not null) fulfillment.Add(OrderFulfillmentMode.SellerPickup);
-        if (fulfillment.Count > 0 && catalog.Product.ProductType == ProductType.Physical && config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0) fulfillment.Add(OrderFulfillmentMode.FounderDelivery);
+        if (fulfillment.Count > 0 && catalog.Product.ProductType == ProductType.Physical && config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0 && config.GetValue<bool>("Pilot:DeliveryFeeApproved")) fulfillment.Add(OrderFulfillmentMode.FounderDelivery);
         var callerOrders = actor is null ? null : db.PaymentOrders.Where(o => o.CampaignId == id && o.CustomerId == actor.UserId);
         var activeOrders = callerOrders is null ? 0 : await callerOrders.CountAsync(o => (o.ReservationId != null && reservations.Any(r => r.Id == o.ReservationId)) || (o.ExpiresAtUtc > now && (o.State == PaymentState.Creating || o.State == PaymentState.Pending || o.State == PaymentState.Authorized)), ct);
         GroupDealParticipation? participation = actor is null ? null : new(
@@ -171,7 +171,8 @@ public sealed partial class Marketplace : IGroupDeals
             GroupDealRules.Progress(tiers, c.FinalQuantity ?? c.ReservedQuantity), tiers, c.Status, c.StartsAtUtc, c.ExpiresAtUtc, now,
             c.ServiceArea, c.TargetQuantity, available, c.FinalUnitPrice, c.OfferTerms, fulfillment, pickupLocation,
             new(c.ExpiresAtUtc, c.FinalizedAtUtc is null && FinancialOpen(c) && now < c.ExpiresAtUtc, "Captured payments are queued for refund if the group fails.", "A lower final tier queues a refund of the price difference."),
-            reason is null, reason, participation);
+            reason is null, reason, participation,c.SellerId,c.ProductVariantId,catalog.Product.Description,c.ReferenceUnitPrice,c.MinimumReservationQuantity,c.MaximumReservationQuantity,
+            await ProductGallery(catalog.Product.Id,ct));
         await tx.CommitAsync(ct); return result;
     }
 }

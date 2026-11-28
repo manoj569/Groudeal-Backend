@@ -18,6 +18,12 @@ if (args.Length == 1 && args[0] == "--healthcheck") {
     catch { Environment.ExitCode = 1; } return;
 }
 var builder = WebApplication.CreateBuilder(args);
+var localDevelopmentOperation=await LocalDevelopment.Configure(builder,args);
+if(localDevelopmentOperation=="prepare") {await LocalDevelopment.Prepare(builder.Configuration,builder.Environment);return;}
+if (builder.Configuration.GetValue<bool>("Operations:ReadOnlyVerificationMode")) {
+    await ReadOnlyVerification.Run(builder, args);
+    return;
+}
 ProductionConfiguration.ConfigurePort(builder);
 if (args.Contains("--seed-demo") && !builder.Environment.IsDevelopment()) throw new InvalidOperationException("Demo seed is development-only.");
 builder.Host.UseSerilog((_, log) => log.MinimumLevel.Information().MinimumLevel.Override("Microsoft", Serilog.Events.LogEventLevel.Warning).MinimumLevel.Override("Microsoft.EntityFrameworkCore", Serilog.Events.LogEventLevel.Fatal).MinimumLevel.Override("Microsoft.AspNetCore.DataProtection", Serilog.Events.LogEventLevel.Fatal).MinimumLevel.Override("Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler", Serilog.Events.LogEventLevel.Fatal).WriteTo.Console(new Serilog.Formatting.Json.JsonFormatter(renderMessage: true)));
@@ -43,6 +49,9 @@ builder.Services.AddScoped<IMarketplace>(s => s.GetRequiredService<Marketplace>(
 builder.Services.AddScoped<IOperations>(s => s.GetRequiredService<Marketplace>());
 builder.Services.AddScoped<IAdministration>(s => s.GetRequiredService<Marketplace>());
 builder.Services.AddPhonePeIntegration(builder.Configuration);
+if(localDevelopmentOperation is not null) {
+    foreach(var service in builder.Services.Where(d=>d.ImplementationType==typeof(PhonePeWebhookWorker) || d.ImplementationType==typeof(PhonePeRecoveryWorker) || d.ImplementationType==typeof(PhonePeRefundDispatchWorker) || d.ImplementationType==typeof(PhonePeRefundRecoveryWorker)).ToArray())builder.Services.Remove(service);
+}
 builder.Services.AddHttpClient("Razorpay");
 builder.Services.AddScoped<IPaymentGateway>(PilotConfiguration.Gateway);
 builder.Services.AddScoped<IMyOrders>(s => s.GetRequiredService<Marketplace>());
@@ -52,7 +61,9 @@ builder.Services.AddScoped<IPhaseOne>(s => s.GetRequiredService<Marketplace>());
 builder.Services.AddScoped<DiscoveryAreas>();
 builder.Services.AddScoped<DiscoveryQueries>();
 builder.Services.AddScoped<IDiscovery, DiscoveryService>();
-builder.Services.AddHostedService<ExpiryWorker>();
+builder.Services.AddScoped<IImageStore, DevelopmentImageStore>();
+builder.Services.AddScoped<CatalogImageService>();
+if(localDevelopmentOperation is null)builder.Services.AddHostedService<ExpiryWorker>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o => {
     var key = builder.Configuration["Jwt:SigningKey"]!;
     o.MapInboundClaims = false;
@@ -135,6 +146,12 @@ app.Use(async (context, next) => {
     }
 });
 app.UseCors(); app.UseAuthentication(); app.UseRateLimiter(); app.UseAuthorization();
+if(localDevelopmentOperation is not null)app.Use(async(c,next)=> {
+    if(c.Connection.RemoteIpAddress is not {} ip || !System.Net.IPAddress.IsLoopback(ip)){c.Response.StatusCode=403;return;}
+    c.Response.Headers["X-Groudeal-Environment"]="isolated-synthetic-development";
+    if(!HttpMethods.IsGet(c.Request.Method) && c.Request.Path!="/api/v1/auth/login" && c.Request.Path!="/api/v1/auth/logout") {await Results.Problem(statusCode:503,title:"development_checkout_disabled",detail:"Only browsing and development login are enabled.").ExecuteAsync(c);return;}
+    await next();
+});
 if (app.Environment.IsDevelopment()) app.MapOpenApi(); else app.MapOpenApi().RequireAuthorization("Admin");
 app.MapMarketplace();
 app.MapCustomerAuthentication();
@@ -148,10 +165,18 @@ app.MapGroupDeals();
 app.MapCheckout();
 app.MapMyOrders();
 app.MapDiscovery();
+app.MapCatalogImages();
 app.MapOperations();
 app.MapAdministration();
 app.MapAdminSecurity();
 app.MapOperationalHealth();
+if(localDevelopmentOperation is not null) {
+    app.MapGet("/health/development",async(MarketplaceDb db)=> {
+        await IsolatedDevelopmentSafety.Verify(builder.Configuration,builder.Environment,builder.Configuration.GetConnectionString("Database")!,IsolatedDevelopmentSafety.Runtime);
+        return Results.Ok(new {status="isolated_development_ready",database=IsolatedDevelopmentSafety.Database,role=IsolatedDevelopmentSafety.Runtime,pendingMigrations=(await db.Database.GetPendingMigrationsAsync()).Count(),sandbox=true,workersEnabled=false,checkoutEnabled=false});
+    });
+    if(localDevelopmentOperation=="seed") {await using var scope=app.Services.CreateAsyncScope();await First10DevelopmentSeed.Run(scope.ServiceProvider);return;}
+}
 if (builder.Configuration["admin-operation"] is string operation) {
     if (!Guid.TryParse(builder.Configuration["user-id"], out var userId)) throw new InvalidOperationException("Provide --user-id with an existing operator UUID.");
     await using var scope = app.Services.CreateAsyncScope();
