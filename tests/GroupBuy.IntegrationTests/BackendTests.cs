@@ -16,12 +16,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace GroupBuy.IntegrationTests;
 
-public sealed class DatabaseFixture : IAsyncLifetime
+public sealed class DatabaseFixture : IAsyncLifetime, IAsyncDisposable
 {
     private PostgreSqlContainer? container;
     private string? adminConnection;
@@ -35,7 +36,10 @@ public sealed class DatabaseFixture : IAsyncLifetime
         {
             container = new PostgreSqlBuilder("postgres:17-alpine").Build(); await container.StartAsync(); configuredConnection = container.GetConnectionString();
         }
-        var adminConnectionString = configuredConnection ?? throw new InvalidOperationException("Test database connection was not configured.");
+        await InitializeDatabaseAsync(configuredConnection ?? throw new InvalidOperationException("Test database connection was not configured."));
+    }
+    private async Task InitializeDatabaseAsync(string adminConnectionString)
+    {
         ValidateAdminConnectionIsolated(adminConnectionString);
         adminConnection = adminConnectionString;
         await using var connection = new NpgsqlConnection(adminConnectionString); await connection.OpenAsync();
@@ -43,6 +47,19 @@ public sealed class DatabaseFixture : IAsyncLifetime
         Connection = new NpgsqlConnectionStringBuilder(adminConnectionString) { Database = name }.ConnectionString;
         await using var db = new MarketplaceDb(new DbContextOptionsBuilder<MarketplaceDb>().UseNpgsql(Connection).Options); await db.Database.MigrateAsync();
     }
+    internal async Task<DatabaseFixture> CreateScenarioAsync()
+    {
+        // Reuse only the verified disposable server, never another scenario's queue.
+        // This fixture owns a fresh migrated database, but not the parent's container.
+        var scenario = new DatabaseFixture();
+        try
+        {
+            await scenario.InitializeDatabaseAsync(adminConnection ?? throw new InvalidOperationException("Test server is not initialized."));
+            return scenario;
+        }
+        catch { await scenario.DisposeAsync(); throw; }
+    }
+    ValueTask IAsyncDisposable.DisposeAsync() => new(DisposeAsync());
     internal static void ValidateAdminConnectionIsolated(string adminConnection)
     {
         var settings = new NpgsqlConnectionStringBuilder(adminConnection);
@@ -56,6 +73,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
         var protectedPort = loopbackHost && settings.Port == 55432;
         if (protectedDatabase || protectedHost || protectedPort)
             throw new InvalidOperationException("GROUPBUY_TEST_POSTGRES cannot target the protected Sprint 5.1 database endpoint.");
+        if (hosts.Length != 1 || !loopbackHost)
+            throw new InvalidOperationException("Integration tests require a single loopback PostgreSQL endpoint.");
     }
     internal static string CreateTestRuntimePassword() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     internal static NpgsqlConnectionStringBuilder CreateRuntimeConnectionSettings(string baseConnection, string username, string password) =>
@@ -77,7 +96,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
     }
     public async Task DisposeAsync()
     {
-        NpgsqlConnection.ClearAllPools();
+        if (!string.IsNullOrEmpty(Connection))
+        {
+            using var pool = new NpgsqlConnection(Connection);
+            NpgsqlConnection.ClearPool(pool);
+        }
         if (adminConnection is not null) { await using var c = new NpgsqlConnection(adminConnection); await c.OpenAsync(); await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS {name} WITH (FORCE)", c); await cmd.ExecuteNonQueryAsync(); }
         if (container is not null) await container.DisposeAsync();
     }
@@ -101,19 +124,27 @@ public sealed class ApiFactory(string connection, string environment = "Developm
     internal static readonly System.Runtime.CompilerServices.ConditionalWeakTable<HttpClient, ApiFactory> ClientFactories = new();
     public new HttpClient CreateClient() => CreateClientWithEnvironmentVariable(null, null);
     public HttpClient CreateClientWithEnvironmentVariable(string? name, string? value)
+        => CreateClientWithEnvironmentVariables(name is null ? new Dictionary<string, string?>() : new Dictionary<string, string?> { [name] = value });
+    public HttpClient CreateClientWithEnvironmentVariables(IReadOnlyDictionary<string, string?> environment, WebApplicationFactoryClientOptions? options = null)
     {
         lock (HostStartupLock)
         {
-            var previous = name is null ? null : Environment.GetEnvironmentVariable(name);
+            var previous = environment.Keys.ToDictionary(name => name, Environment.GetEnvironmentVariable);
             try
             {
-                if (name is not null) Environment.SetEnvironmentVariable(name, value);
-                var client = base.CreateClient();
+                foreach (var entry in environment) Environment.SetEnvironmentVariable(entry.Key, entry.Value);
+                var client = options is null ? base.CreateClient() : base.CreateClient(options);
                 ClientFactories.Add(client, this);
                 return client;
             }
-            finally { if (name is not null) Environment.SetEnvironmentVariable(name, previous); }
+            finally { foreach (var entry in previous) Environment.SetEnvironmentVariable(entry.Key, entry.Value); }
         }
+    }
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        // Cover client-options overloads and WithWebHostBuilder factories too.
+        // Only startup/environment capture is serialized; test requests remain parallel.
+        lock (HostStartupLock) return base.CreateHost(builder);
     }
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

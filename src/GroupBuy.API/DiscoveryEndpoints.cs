@@ -18,13 +18,14 @@ public static class DiscoveryEndpoints
         foreach (var ranking in new[] { "trending", "near-you", "new" })
         {
             var sort = ranking;
-            api.MapGet("/deals/" + sort, (string? postalCode, string? serviceArea, Guid? categoryId, int? page, int? pageSize, IDiscovery s, CancellationToken ct)
-                => s.Deals(sort, new(postalCode, serviceArea, categoryId), new(page ?? 1, pageSize ?? 20), ct));
+            api.MapGet("/deals/" + sort, ([AsParameters] DiscoveryFilter filter, int? page, int? pageSize, IDiscovery s, CancellationToken ct)
+                => s.Deals(sort, filter, new(page ?? 1, pageSize ?? 20), ct));
         }
         api.MapGet("/demands/popular", (string? postalCode, string? serviceArea, Guid? categoryId, int? page, int? pageSize, IDiscovery s, CancellationToken ct)
             => s.Demands(new(postalCode, serviceArea, categoryId), new(page ?? 1, pageSize ?? 20), ct));
-        app.MapGet("/api/v1/categories/{slug}/discovery", (string slug, string? postalCode, string? serviceArea, int? page, int? pageSize, IDiscovery s, CancellationToken ct)
-            => s.Category(slug, new(postalCode, serviceArea), new(page ?? 1, pageSize ?? 20), ct)).WithTags("Discovery");
+        api.MapGet("/instant-products", ([AsParameters] DiscoveryFilter filter,int? page,int? pageSize,IDiscovery s,CancellationToken ct)=>s.InstantProducts(filter,new(page??1,pageSize??20),ct));
+        app.MapGet("/api/v1/categories/{slug}/discovery", (string slug, [AsParameters] DiscoveryFilter filter, int? page, int? pageSize, IDiscovery s, CancellationToken ct)
+            => s.Category(slug, filter, new(page ?? 1, pageSize ?? 20), ct)).WithTags("Discovery");
         var customer = api.MapGroup("/demands").RequireAuthorization("Customer").RequireRateLimiting("customer-auth");
         static Actor Actor(HttpContext c) => new(Guid.Parse(c.User.FindFirstValue("sub")!), c.User.IsInRole("Admin"), c.TraceIdentifier);
         customer.MapPost("/similar", (CreateDemandRequest request, HttpContext c, IDiscovery s, CancellationToken ct) => s.PreviewDemand(Actor(c), request, ct));

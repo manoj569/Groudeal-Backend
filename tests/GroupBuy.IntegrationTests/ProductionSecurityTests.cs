@@ -68,59 +68,42 @@ public partial class BackendTests
                 ["Demo__Password"] = null,
                 ["Demo__AdminAuthenticatorKey"] = null
             };
-            var previous = environment.Keys.ToDictionary(key => key, Environment.GetEnvironmentVariable);
-            try
+            using (var insecure = new ApiFactory(fixture.Connection, "Production", settings))
             {
-                // Minimal-host production guards run before WebApplicationFactory's late app-config hook.
-                foreach (var item in environment)
-                {
-                    Environment.SetEnvironmentVariable(item.Key, item.Value);
-                }
-
-                using (var insecure = new ApiFactory(fixture.Connection, "Production", settings))
-                {
-                    var error = Assert.Throws<InvalidOperationException>(() => insecure.CreateClient());
-                    Assert.Contains("VerifyFull", error.Message);
-                }
-
-                Environment.SetEnvironmentVariable("ConnectionStrings__Database", secure.ConnectionString);
-                using var factory = new ApiFactory(secure.ConnectionString, "Production", settings);
-                using var client = ((WebApplicationFactory<Program>)factory).CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
-
-                var worker = factory.Services.GetRequiredService<WorkerHealthState>();
-                var wait = System.Diagnostics.Stopwatch.StartNew();
-                while (worker.Read().LastBatchErrorType is null && wait.Elapsed < TimeSpan.FromSeconds(5))
-                {
-                    await Task.Delay(25);
-                }
-
-                Assert.Equal("NpgsqlException", worker.Read().LastBatchErrorType);
-                Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready")).StatusCode);
-                var redirect = await client.GetAsync("/api/v1/auth/me");
-                Assert.Equal(HttpStatusCode.TemporaryRedirect, redirect.StatusCode);
-                Assert.Equal("https", redirect.Headers.Location!.Scheme);
-
-                var protector = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.CreateProtector(
-                    factory.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
-                    "sprint5-synthetic-proof");
-                var protectedValue = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Protect(protector, "synthetic-value");
-                Assert.Equal("synthetic-value", Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(protector, protectedValue));
-                var files = Directory.GetFiles(keyPath, "key-*.xml");
-                Assert.NotEmpty(files);
-                foreach (var file in files)
-                {
-                    if (!System.Xml.Linq.XDocument.Load(file).Descendants().Any(e => e.Name.LocalName == "encryptedSecret"))
-                    {
-                        Assert.Fail("Production Data Protection master keys were not encrypted.");
-                    }
-                }
+                var error = Assert.Throws<InvalidOperationException>(() => insecure.CreateClientWithEnvironmentVariables(environment));
+                Assert.Contains("VerifyFull", error.Message);
             }
-            finally
+
+            environment["ConnectionStrings__Database"] = secure.ConnectionString;
+            using var factory = new ApiFactory(secure.ConnectionString, "Production", settings);
+            using var client = factory.CreateClientWithEnvironmentVariables(environment, new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+
+            var worker = factory.Services.GetRequiredService<WorkerHealthState>();
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (worker.Read().LastBatchErrorType is null && wait.Elapsed < TimeSpan.FromSeconds(5))
             {
-                foreach (var item in previous)
+                await Task.Delay(25);
+            }
+
+            Assert.Equal("NpgsqlException", worker.Read().LastBatchErrorType);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health/ready")).StatusCode);
+            var redirect = await client.GetAsync("/api/v1/auth/me");
+            Assert.Equal(HttpStatusCode.TemporaryRedirect, redirect.StatusCode);
+            Assert.Equal("https", redirect.Headers.Location!.Scheme);
+
+            var protector = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.CreateProtector(
+                factory.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(),
+                "sprint5-synthetic-proof");
+            var protectedValue = Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Protect(protector, "synthetic-value");
+            Assert.Equal("synthetic-value", Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(protector, protectedValue));
+            var files = Directory.GetFiles(keyPath, "key-*.xml");
+            Assert.NotEmpty(files);
+            foreach (var file in files)
+            {
+                if (!System.Xml.Linq.XDocument.Load(file).Descendants().Any(e => e.Name.LocalName == "encryptedSecret"))
                 {
-                    Environment.SetEnvironmentVariable(item.Key, item.Value);
+                    Assert.Fail("Production Data Protection master keys were not encrypted.");
                 }
             }
 

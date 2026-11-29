@@ -146,24 +146,19 @@ public sealed class DataProtectionPersistenceTests(RenderTlsFixture fixture, Xun
         var keys=new Dictionary<string,string?>{["ConnectionStrings__Database"]=fixture.Connection,["DataProtection__Persistence"]="Postgres",["DataProtection__KeyPath"]=null,
             ["DataProtection__CertificatePath"]=null,["DataProtection__CertificateBase64"]=certificate.Encoded,["DataProtection__CertificatePassword"]=certificate.Password,
             ["AllowedHosts"]="localhost",["Demo__Password"]=null,["Demo__AdminAuthenticatorKey"]=null};
-        var before=keys.Keys.ToDictionary(k=>k,Environment.GetEnvironmentVariable);
-        try
-        {
-            foreach(var entry in keys)Environment.SetEnvironmentVariable(entry.Key,entry.Value);
-            var overrides=keys.ToDictionary(x=>x.Key.Replace("__",":"),x=>x.Value);overrides["Demo:Password"]=null;
-            string value;
-            using(var a=new ApiFactory(fixture.Connection,"Production",overrides,disableWorker:true))
-            {using var client=a.CreateClient();Assert.Equal(HttpStatusCode.OK,(await client.GetAsync("/health/live")).StatusCode);value=a.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("production-restart").Protect("synthetic-factor");}
-            using(var b=new ApiFactory(fixture.Connection,"Production",overrides,disableWorker:true))
-            {using var client=b.CreateClient();Assert.Equal("synthetic-factor",b.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("production-restart").Unprotect(value));}
-            Environment.SetEnvironmentVariable("DataProtection__CertificateBase64",wrong.Encoded);Environment.SetEnvironmentVariable("DataProtection__CertificatePassword",wrong.Password);
-            overrides["DataProtection:CertificateBase64"]=wrong.Encoded;overrides["DataProtection:CertificatePassword"]=wrong.Password;
-            using(var invalid=new ApiFactory(fixture.Connection,"Production",overrides,disableWorker:true)){var ex=Assert.Throws<InvalidOperationException>(()=>invalid.CreateClient());Assert.Null(ex.InnerException);Assert.DoesNotContain(wrong.Encoded,ex.Message);}
-            Environment.SetEnvironmentVariable("DataProtection__CertificateBase64",certificate.Encoded);Environment.SetEnvironmentVariable("DataProtection__CertificatePassword",certificate.Password);
-            var unavailable=new NpgsqlConnectionStringBuilder(fixture.Connection){Port=1,Timeout=1,CommandTimeout=1}.ConnectionString;Environment.SetEnvironmentVariable("ConnectionStrings__Database",unavailable);
-            overrides["DataProtection:CertificateBase64"]=certificate.Encoded;overrides["DataProtection:CertificatePassword"]=certificate.Password;overrides["ConnectionStrings:Database"]=unavailable;
-            using(var down=new ApiFactory(unavailable,"Production",overrides,disableWorker:true)){var ex=Assert.Throws<InvalidOperationException>(()=>down.CreateClient());Assert.Null(ex.InnerException);Assert.DoesNotContain("Host=",ex.Message);}
-        }finally{foreach(var entry in before)Environment.SetEnvironmentVariable(entry.Key,entry.Value);}
+        var overrides=keys.ToDictionary(x=>x.Key.Replace("__",":"),x=>x.Value);overrides["Demo:Password"]=null;
+        string value;
+        using(var a=new ApiFactory(fixture.Connection,"Production",overrides,disableWorker:true))
+        {using var client=a.CreateClientWithEnvironmentVariables(keys);Assert.Equal(HttpStatusCode.OK,(await client.GetAsync("/health/live")).StatusCode);value=a.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("production-restart").Protect("synthetic-factor");}
+        using(var b=new ApiFactory(fixture.Connection,"Production",overrides,disableWorker:true))
+        {using var client=b.CreateClientWithEnvironmentVariables(keys);Assert.Equal("synthetic-factor",b.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("production-restart").Unprotect(value));}
+        keys["DataProtection__CertificateBase64"]=wrong.Encoded;keys["DataProtection__CertificatePassword"]=wrong.Password;
+        overrides["DataProtection:CertificateBase64"]=wrong.Encoded;overrides["DataProtection:CertificatePassword"]=wrong.Password;
+        using(var invalid=new ApiFactory(fixture.Connection,"Production",overrides,disableWorker:true)){var ex=Assert.Throws<InvalidOperationException>(()=>invalid.CreateClientWithEnvironmentVariables(keys));Assert.Null(ex.InnerException);Assert.DoesNotContain(wrong.Encoded,ex.Message);}
+        keys["DataProtection__CertificateBase64"]=certificate.Encoded;keys["DataProtection__CertificatePassword"]=certificate.Password;
+        var unavailable=new NpgsqlConnectionStringBuilder(fixture.Connection){Port=1,Timeout=1,CommandTimeout=1}.ConnectionString;keys["ConnectionStrings__Database"]=unavailable;
+        overrides["DataProtection:CertificateBase64"]=certificate.Encoded;overrides["DataProtection:CertificatePassword"]=certificate.Password;overrides["ConnectionStrings:Database"]=unavailable;
+        using(var down=new ApiFactory(unavailable,"Production",overrides,disableWorker:true)){var ex=Assert.Throws<InvalidOperationException>(()=>down.CreateClientWithEnvironmentVariables(keys));Assert.Null(ex.InnerException);Assert.DoesNotContain("Host=",ex.Message);}
     }
     [Fact]
     public async Task Real_production_Kestrel_binds_Render_PORT_and_ready_probe_without_a_persistent_disk()

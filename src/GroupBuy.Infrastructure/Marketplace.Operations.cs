@@ -20,8 +20,7 @@ public sealed partial class Marketplace
 
     private async Task<decimal> FreeInventory(Guid variant, CancellationToken ct)
     {
-        var available = await db.Inventories.Where(i => i.ProductVariantId == variant).Select(i => (decimal?)i.AvailableQuantity).SingleOrDefaultAsync(ct) ?? 0;
-        return available - await db.Campaigns.Where(c => c.ProductVariantId == variant).SumAsync(c => c.CommittedQuantity, ct);
+        return await InventoryAvailability.Free(db, variant, clock.GetUtcNow()).SingleOrDefaultAsync(ct);
     }
 
     private async Task CheckOperationalResources(Seller seller, GroupBuyCampaign c, CancellationToken ct)
@@ -40,7 +39,7 @@ public sealed partial class Marketplace
         var seller = await OwnedSeller(actor, ct); seller = await LockSeller(seller.Id, ct); Require(Eligible(seller), "Approved seller required.", 403);
         var variant = await db.Variants.AsNoTracking().SingleOrDefaultAsync(v => v.Id == variantId && db.Products.Any(p => p.Id == v.ProductId && p.SellerId == seller.Id), ct) ?? throw Missing();
         Require(await PhysicalVariant(variantId, ct), "Nonphysical offers use campaign capacity, not stock inventory.", 400);
-        var committed = await db.Campaigns.Where(c => c.ProductVariantId == variantId).SumAsync(c => c.CommittedQuantity, ct);
+        var committed = await db.Campaigns.Where(c => c.ProductVariantId == variantId).SumAsync(c => c.CommittedQuantity, ct) + await InstantCommitted(variantId, ct);
         InventoryRules.Validate(request.AvailableQuantity, committed, variant.UnitOfMeasure);
         var inventory = await db.Inventories.SingleOrDefaultAsync(i => i.ProductVariantId == variantId, ct);
         if (inventory is null) { Require(request.ExpectedVersion == 0, "Inventory version changed."); inventory = new Inventory { SellerId = seller.Id, ProductVariantId = variantId }; db.Inventories.Add(inventory); }
@@ -55,7 +54,7 @@ public sealed partial class Marketplace
         var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == variant.ProductId, ct);
         var campaigns = db.Campaigns.Where(c => c.ProductVariantId == variant.Id);
         return new(variant.Id, product.Id, product.Name, variant.UnitOfMeasure, variant.UnitQuantity, inventory?.AvailableQuantity ?? 0,
-            await campaigns.SumAsync(c => c.CommittedQuantity, ct),
+            await campaigns.SumAsync(c => c.CommittedQuantity, ct) + await InstantCommitted(variant.Id, ct),
             await db.Reservations.Where(r => r.Status == ReservationStatus.Active && campaigns.Any(c => c.Id == r.CampaignId)).SumAsync(r => r.Quantity, ct),
             await campaigns.SumAsync(c => c.FulfilledQuantity, ct), inventory?.Version ?? 0);
     }

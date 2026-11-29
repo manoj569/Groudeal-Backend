@@ -2,6 +2,7 @@ namespace GroupBuy.Domain;
 
 public enum AccountStatus { Active, Suspended }
 public enum SellerType { Grocery, Fashion, Electronics, VehicleDealer, PropertyDeveloper, Other }
+public enum SellerTradeType { Retailer = 0, Wholesaler = 1 }
 public enum VerificationStatus { Pending, Approved, Rejected }
 public enum ResourceStatus { Active, Inactive }
 public enum ProductType { Physical, Service, Membership }
@@ -29,6 +30,7 @@ public sealed class Seller : TrackedEntity
     public Guid OwnerUserId { get; set; }
     public string BusinessName { get; set; } = "";
     public SellerType SellerType { get; set; }
+    public SellerTradeType TradeType { get; set; } = SellerTradeType.Retailer;
     public string Description { get; set; } = "";
     public string ContactEmail { get; set; } = "";
     public string ContactPhone { get; set; } = "";
@@ -81,6 +83,7 @@ public sealed class ProductVariant : Entity
     public UnitOfMeasure UnitOfMeasure { get; set; }
     public decimal UnitQuantity { get; set; }
     public string AttributesJson { get; set; } = "{}";
+    public decimal? InstantUnitPrice { get; set; }
     public bool IsActive { get; set; } = true;
 }
 public sealed partial class GroupBuyCampaign : TrackedEntity

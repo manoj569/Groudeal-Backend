@@ -1,3 +1,5 @@
+using GroupBuy.Infrastructure.Payments.PhonePe;
+using Microsoft.Extensions.Options;
 using System.Security.Claims;
 using GroupBuy.Application;
 using GroupBuy.Domain;
@@ -20,6 +22,13 @@ public static class PhaseOneEndpoints
         customer.MapPost("/orders",(PaymentOrderRequest r,HttpContext c,IPhaseOne s,CancellationToken ct)=>s.Join(Actor(c),r,ct)).RequireRateLimiting("checkout");
         customer.MapGet("/orders",(int? page,int? pageSize,HttpContext c,IPhaseOne s,CancellationToken ct)=>s.Orders(Actor(c),Page(page,pageSize),false,ct));
         customer.MapGet("/orders/{id:guid}",(Guid id,HttpContext c,IPhaseOne s,CancellationToken ct)=>s.Order(Actor(c),id,ct));
+        customer.MapGet("/orders/{id:guid}/payment-status", async (Guid id, HttpContext c, IPhaseOne s, CancellationToken ct) =>
+        {
+            c.Response.Headers.CacheControl = "no-store";
+            var order = await s.Order(Actor(c), id, ct);
+            return Results.Ok(new { order.Id, order.State, order.Provider, order.ExpiresAtUtc });
+        }).RequireRateLimiting("customer-auth");
+        customer.MapPost("/orders/{id:guid}/checkout", InitiatePhonePeGroupCheckout).RequireRateLimiting("checkout");
         customer.MapPost("/orders/{id:guid}/confirm",(Guid id,CheckoutConfirmation r,HttpContext c,IPhaseOne s,CancellationToken ct)=>s.ConfirmPayment(Actor(c),id,r,ct));
         customer.MapPost("/orders/{id:guid}/sandbox",(Guid id,bool success,HttpContext c,IPhaseOne s,CancellationToken ct)=>s.SandboxPay(Actor(c),id,success,ct));
         customer.MapPost("/orders/{id:guid}/cancel",async(Guid id,HttpContext c,IPhaseOne s,CancellationToken ct)=>{await s.Cancel(Actor(c),id,ct);return Results.NoContent();});
@@ -44,6 +53,38 @@ public static class PhaseOneEndpoints
         admin.MapPost("/refunds/{id:guid}/retry",async(Guid id,int expectedRetryCount,HttpContext c,IPhaseOne s,CancellationToken ct)=>{await s.RetryRefund(Actor(c),id,expectedRetryCount,ct);return Results.NoContent();});
         admin.MapPost("/fulfillments/{id:guid}/refund",async(Guid id,ReviewRequest r,HttpContext c,IPhaseOne s,CancellationToken ct)=>{await s.FulfillmentRefund(Actor(c),id,r.Reason??"",ct);return Results.NoContent();});
         MapFulfillment(admin,"admin");
+    }
+    private static async Task<IResult> InitiatePhonePeGroupCheckout(Guid id, HttpContext c,
+        IPhaseOne phase, PhonePeCheckoutInitiationService checkout, IConfiguration config,
+        IOptions<PhonePeOptions> options, ILogger<PhonePeCheckoutInitiationService> logger, CancellationToken ct)
+    {
+        c.Response.Headers.CacheControl = "no-store";
+        c.Response.Headers.Pragma = "no-cache";
+        if (!options.Value.Enabled || !config.GetValue<bool>("PhonePe:CheckoutEnabled") ||
+            !config.GetValue<bool>("PhonePe:GroupCheckoutEnabled") || !config.GetValue<bool>("Pilot:Enabled"))
+            return Results.StatusCode(503);
+        if (id == Guid.Empty) return Results.BadRequest();
+        var actor = Actor(c);
+        var order = await phase.Order(actor,id,ct);
+        if (order.Provider != "phonepe" || order.State != PaymentState.Creating || order.ExpiresAtUtc <= DateTimeOffset.UtcNow)
+            return Results.Conflict();
+        try
+        {
+            var result = await checkout.InitiateGroupAsync(actor.UserId,id,ct);
+            return result.State switch
+            {
+                PhonePeCheckoutState.Ready when !string.IsNullOrWhiteSpace(result.CheckoutUrl) => Results.Ok(result),
+                PhonePeCheckoutState.Initiating or PhonePeCheckoutState.Unknown => Results.Json(result,statusCode:202),
+                PhonePeCheckoutState.Closed => Results.Conflict(),
+                _ => Results.StatusCode(503)
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception e) when (e is InvalidOperationException or HttpRequestException or TimeoutException or OperationCanceledException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            logger.LogWarning("Group checkout unavailable for {OrderId}; {ErrorType}; {TraceId}",id,e.GetType().Name,c.TraceIdentifier);
+            return Results.StatusCode(503);
+        }
     }
     private static void MapFulfillment(RouteGroupBuilder group,string view)
     {

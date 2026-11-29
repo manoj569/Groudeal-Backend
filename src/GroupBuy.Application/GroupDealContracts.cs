@@ -14,7 +14,9 @@ public record GroupDealDetail(Guid Id, GroupDealType Type, string Title, string 
     CampaignStatus Status, DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc, DateTimeOffset ServerTimeUtc,
     string ServiceArea, decimal Capacity, decimal AvailableQuantity, decimal? FinalUnitPrice, string Terms,
     IReadOnlyList<OrderFulfillmentMode> FulfillmentOptions, PickupResponse? PickupLocation, GroupDealCancellation Cancellation,
-    bool CanJoin, string? JoinUnavailableReason, GroupDealParticipation? Participation);
+    bool CanJoin, string? JoinUnavailableReason, GroupDealParticipation? Participation,
+    Guid SellerId, Guid VariantId, string ProductDescription = "", decimal ReferenceUnitPrice = 0,
+    decimal MinimumQuantity = 0, decimal MaximumQuantity = 0, IReadOnlyList<ImageReference>? Images = null);
 public record GroupDealSummary(Guid Id, GroupDealType Type, string Title, Guid CategoryId, GroupDealSeller Seller,
     CampaignStatus Status, DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc, string ServiceArea,
     GroupDealProgress Progress, int CommittedMemberCount, int PaidMemberCount, Guid? OriginatingDemandId);

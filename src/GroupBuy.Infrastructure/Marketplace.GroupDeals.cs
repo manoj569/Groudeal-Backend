@@ -153,14 +153,14 @@ public sealed partial class Marketplace : IGroupDeals
         var pickupLocation = await db.Locations.AsNoTracking().Where(l => l.Id == c.SellerLocationId && l.IsActive && l.IsPickupEnabled)
             .Select(l => new PickupResponse(l.Id, l.AddressLine1, l.AddressLine2, l.Area, l.City, l.State, l.PostalCode)).SingleOrDefaultAsync(ct);
         if (pickupLocation is not null) fulfillment.Add(OrderFulfillmentMode.SellerPickup);
-        if (fulfillment.Count > 0 && catalog.Product.ProductType == ProductType.Physical && config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0) fulfillment.Add(OrderFulfillmentMode.FounderDelivery);
+        if (fulfillment.Count > 0 && catalog.Product.ProductType == ProductType.Physical && config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0 && config.GetValue<bool>("Pilot:DeliveryFeeApproved")) fulfillment.Add(OrderFulfillmentMode.FounderDelivery);
         var callerOrders = actor is null ? null : db.PaymentOrders.Where(o => o.CampaignId == id && o.CustomerId == actor.UserId);
         var activeOrders = callerOrders is null ? 0 : await callerOrders.CountAsync(o => (o.ReservationId != null && reservations.Any(r => r.Id == o.ReservationId)) || (o.ExpiresAtUtc > now && (o.State == PaymentState.Creating || o.State == PaymentState.Pending || o.State == PaymentState.Authorized)), ct);
         GroupDealParticipation? participation = actor is null ? null : new(
             c.OriginatingDemandId is not null && await OriginInterests(c.OriginatingDemandId.Value).AnyAsync(i => i.CustomerId == actor.UserId, ct),
             activeOrders, await paid.CountAsync(o => o.CustomerId == actor.UserId, ct));
         var ownerActive = await db.UsersProfile.AnyAsync(u => u.Id == seller.OwnerUserId && u.Status == AccountStatus.Active, ct);
-        string? reason = !config.GetValue<bool>("Pilot:Enabled") || !gateway.Available ? "payments_unavailable"
+        string? reason = !config.GetValue<bool>("Pilot:Enabled") || !GroupPaymentsAvailable ? "payments_unavailable"
             : !ownerActive ? "seller_unavailable" : !FinancialOpen(c) || now < c.StartsAtUtc || now >= c.ExpiresAtUtc ? "deal_closed"
             : available < c.MinimumReservationQuantity ? "capacity_unavailable" : activeOrders > 0 ? "already_joined"
             : fulfillment.Count == 0 ? "fulfillment_unavailable" : actor is null ? "authentication_required" : null;
@@ -171,7 +171,8 @@ public sealed partial class Marketplace : IGroupDeals
             GroupDealRules.Progress(tiers, c.FinalQuantity ?? c.ReservedQuantity), tiers, c.Status, c.StartsAtUtc, c.ExpiresAtUtc, now,
             c.ServiceArea, c.TargetQuantity, available, c.FinalUnitPrice, c.OfferTerms, fulfillment, pickupLocation,
             new(c.ExpiresAtUtc, c.FinalizedAtUtc is null && FinancialOpen(c) && now < c.ExpiresAtUtc, "Captured payments are queued for refund if the group fails.", "A lower final tier queues a refund of the price difference."),
-            reason is null, reason, participation);
+            reason is null, reason, participation,c.SellerId,c.ProductVariantId,catalog.Product.Description,c.ReferenceUnitPrice,c.MinimumReservationQuantity,c.MaximumReservationQuantity,
+            await ProductGallery(catalog.Product.Id,ct));
         await tx.CommitAsync(ct); return result;
     }
 }

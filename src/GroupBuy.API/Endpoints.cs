@@ -15,7 +15,10 @@ public static class Endpoints
         auth.MapPost("/logout", async (HttpContext c, IIdentityService s, CancellationToken ct) => { await s.Logout(Actor(c).UserId, ct); return Results.NoContent(); }).RequireAuthorization();
         api.MapGet("/categories", (int? page, int? pageSize, IMarketplace s, CancellationToken ct) => s.Categories(Page(page, pageSize), ct)).WithTags("Categories");
         api.MapGet("/categories/{slug}", (string slug, IMarketplace s, CancellationToken ct) => s.Category(slug, ct)).WithTags("Categories");
-        api.MapGet("/sellers", (int? page, int? pageSize, IMarketplace s, CancellationToken ct) => s.Sellers(Page(page, pageSize), ct)).WithTags("Sellers");
+        api.MapGet("/sellers", async ([AsParameters] DiscoveryFilter filter, int? page, int? pageSize, IMarketplace s, IDiscovery discovery, CancellationToken ct) =>
+            filter.PostalCode!=null || filter.ServiceArea!=null || filter.CategoryId!=null || filter.Search!=null
+                ? Results.Ok((object)await discovery.LocalSellers(filter,Page(page,pageSize),ct))
+                : Results.Ok((object)await s.Sellers(Page(page,pageSize),ct))).WithTags("Sellers");
         api.MapGet("/sellers/{id:guid}", (Guid id, IMarketplace s, CancellationToken ct) => s.Seller(id, ct)).WithTags("Sellers");
         var seller = api.MapGroup("/seller").RequireAuthorization().WithTags("Seller management");
         seller.MapGet("/profile", (HttpContext c, IMarketplace s, CancellationToken ct) => s.SellerProfile(Actor(c), ct));

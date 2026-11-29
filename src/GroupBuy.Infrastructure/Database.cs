@@ -30,6 +30,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
     {
         base.OnModelCreating(b);
         ConfigureDiscovery(b);
+        ConfigureCatalogImages(b);
         ConfigureGroupDeals(b);
         b.Entity<IdentityAccount>().ToTable("identity_accounts");
         b.Entity<IdentityRole<Guid>>().ToTable("identity_roles");
@@ -45,7 +46,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
             e.Property(x => x.Email).HasMaxLength(254); e.Property(x => x.PhoneNumber).HasMaxLength(16); e.Property(x => x.DisplayName).HasMaxLength(100);
         });
         b.Entity<Seller>(e => {
-            e.ToTable("sellers"); e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+            e.ToTable("sellers", t => t.HasCheckConstraint("ck_seller_trade_type", "\"TradeType\" IN (0, 1)")); e.Property(x => x.TradeType).HasDefaultValue(SellerTradeType.Retailer); e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.ReviewerUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.OwnerUserId).IsUnique(); e.HasIndex(x => new { x.VerificationStatus, x.Id });
         });
@@ -65,7 +66,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
             e.HasIndex(x => new { x.SellerId, x.Slug }).IsUnique(); e.HasIndex(x => new { x.Status, x.Id });
         });
         b.Entity<ProductVariant>(e => {
-            e.ToTable("product_variants", t => t.HasCheckConstraint("ck_variant_quantity", "\"UnitQuantity\" > 0"));
+            e.ToTable("product_variants", t => { t.HasCheckConstraint("ck_variant_quantity", "\"UnitQuantity\" > 0"); t.HasCheckConstraint("ck_variant_instant_price", "\"InstantUnitPrice\" IS NULL OR \"InstantUnitPrice\" > 0"); });
             e.HasAlternateKey(x => new { x.SellerId, x.Id });
             e.HasOne<Product>().WithMany().HasForeignKey(x => new { x.SellerId, x.ProductId }).HasPrincipalKey(x => new { x.SellerId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.SKU).IsUnique(); e.Property(x => x.AttributesJson).HasColumnType("jsonb");
@@ -137,10 +138,15 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
         ConfigurePhaseOne(b);
         ConfigureCustomerAuthentication(b);
         ConfigureDataProtection(b);
+        ConfigureCustomerProfile(b);
+        ConfigureInstantOrders(b);
+        ConfigurePhonePeWebhookInbox(b);
+        ConfigurePhonePePaymentLinks(b);
+        ConfigurePhonePeRefundLinks(b);
         foreach (var entity in b.Model.GetEntityTypes()) foreach (var p in entity.GetProperties())
         {
             if (p.ClrType == typeof(decimal) || p.ClrType == typeof(decimal?))
-            { p.SetPrecision(p.Name is "Latitude" or "Longitude" ? 10 : 18); p.SetScale(p.Name.Contains("Price") ? 2 : p.Name is "Latitude" or "Longitude" ? 7 : 3); }
+            { p.SetPrecision(p.Name is "Latitude" or "Longitude" ? 10 : 18); p.SetScale((p.Name.Contains("Price") || p.Name == "TotalAmount") ? 2 : p.Name is "Latitude" or "Longitude" ? 7 : 3); }
             if (p.ClrType == typeof(string) && p.GetMaxLength() is null && p.GetColumnType() is not ("jsonb" or "text")) p.SetMaxLength(4000);
         }
         b.Entity<Category>().HasData(CategorySeed.All);

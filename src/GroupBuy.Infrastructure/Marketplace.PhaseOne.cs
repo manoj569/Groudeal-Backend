@@ -17,7 +17,7 @@ public sealed partial class Marketplace : IPhaseOne
     private ServiceAreaOption Area(string id) => PilotConfiguration.Areas(config).SingleOrDefault(a => a.Id == id) ?? throw new BusinessException(400, "unsupported_area", "Choose a configured service area.");
     private async Task Advisory(string key, CancellationToken ct) => _ = await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))", ct);
     private static string Digest(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-    public PilotOptions Options() => new(config.GetValue("Pilot:Enabled", false), gateway.Available, gateway.Sandbox, gateway.Name, gateway.CheckoutKeyId, PilotConfiguration.Areas(config), config.GetValue<long?>("Pilot:DeliveryFeeMinor"));
+    public PilotOptions Options() => new(config.GetValue("Pilot:Enabled", false), GroupPaymentsAvailable, GroupPaymentSandbox, GroupPaymentProvider, GroupCheckoutKey, PilotConfiguration.Areas(config), config.GetValue<long?>("Pilot:DeliveryFeeMinor"));
 
     public async Task<InterestResponse> Interest(Actor actor, InterestRequest request, bool withdraw, CancellationToken ct)
     {
@@ -89,7 +89,21 @@ public sealed partial class Marketplace : IPhaseOne
     public Task<PaymentOrderResponse> Join(Actor actor, PaymentOrderRequest request, CancellationToken ct) => JoinCore(actor,request,null,ct);
     private async Task<PaymentOrderResponse> JoinCore(Actor actor, PaymentOrderRequest request, QuotePayload? quote, CancellationToken ct)
     {
-        if (quote is null) { Pilot(); Require(gateway.Available, "Payments are not activated.", 503); }
+        var usePhonePe = config.GetValue("PhonePe:GroupCheckoutEnabled", false);
+
+        if (quote is null) Pilot();
+
+        if (usePhonePe)
+        {
+            Require(
+                config.GetValue("PhonePe:Enabled", false) &&
+                config.GetValue("PhonePe:CheckoutEnabled", false),
+                "PhonePe group checkout is not activated.", 503);
+        }
+        else if (quote is null)
+        {
+            Require(gateway.Available, "Payments are not activated.", 503);
+        }
         Require(request.IdempotencyKey is { Length: >= 8 and <= 100 } && Enum.IsDefined(request.FulfillmentMode), "Invalid checkout request.", 400);
         var address = request.Address is null ? "" : JsonSerializer.Serialize(request.Address); var digest = Digest(address); Guid orderId;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
@@ -103,14 +117,24 @@ public sealed partial class Marketplace : IPhaseOne
                 var selection = await CheckoutSelectionFor(actor,s,c,new(request.Quantity,request.FulfillmentMode,request.Address,quote?.Selections.ProductVariantId),quote is not null,ct);
                 if (quote is not null) CheckoutRequire(selection.Fingerprint == quote.Fingerprint,"checkout_quote_expired","Commercial conditions changed. Request a new quote.");
                 var price = selection.MaximumPrice; var fee = selection.Fee;
-                var o = new PaymentOrder { CampaignId = c.Id, CustomerId = actor.UserId, Quantity = request.Quantity, MaximumUnitPrice = price, MaximumAmountMinor = checked(TierPricing.Minor(price * request.Quantity) + fee), DeliveryFeeMinor = fee, State = PaymentState.Creating, IdempotencyKey = request.IdempotencyKey, Provider = gateway.Name, ExpiresAtUtc = now.AddMinutes(10) < c.ExpiresAtUtc ? now.AddMinutes(10) : c.ExpiresAtUtc, FulfillmentMode = request.FulfillmentMode, AddressDigest = digest, AddressCiphertext = address.Length == 0 ? "" : protection.CreateProtector("Groudeal.PhaseOne.DeliveryAddress.v1").Protect(address) };
+                var o = new PaymentOrder { CampaignId = c.Id, CustomerId = actor.UserId, Quantity = request.Quantity, MaximumUnitPrice = price, MaximumAmountMinor = checked(TierPricing.Minor(price * request.Quantity) + fee), DeliveryFeeMinor = fee, State = PaymentState.Creating, IdempotencyKey = request.IdempotencyKey, Provider = usePhonePe ? "phonepe" : gateway.Name, ExpiresAtUtc = now.AddMinutes(10) < c.ExpiresAtUtc ? now.AddMinutes(10) : c.ExpiresAtUtc, FulfillmentMode = request.FulfillmentMode, AddressDigest = digest, AddressCiphertext = address.Length == 0 ? "" : protection.CreateProtector("Groudeal.PhaseOne.DeliveryAddress.v1").Protect(address) };
                 db.PaymentOrders.Add(o);
                 if (quote is not null) db.AuditLogs.Add(new AuditLog { ActorUserId = actor.UserId, Action = "CheckoutConfirmed", EntityType = nameof(PaymentOrder), EntityId = o.Id, CorrelationId = actor.CorrelationId, SafeMetadataJson = JsonSerializer.Serialize(new { quoteId = quote.Id }) });
                 Audit(actor, "PaymentOrderCreated", o); await db.SaveChangesAsync(ct); orderId = o.Id;
             }
             await tx.CommitAsync(ct);
         }
-        await EnsureProviderOrder(orderId, ct); return await OrderDto(await OwnOrder(actor, orderId, ct), ct);
+        var order = await OwnOrder(actor, orderId, ct);
+
+        if (order.Provider == "phonepe")
+            return await OrderDto(order, ct);
+
+        Require(order.Provider == gateway.Name,
+            "Original payment provider must be configured.", 503);
+
+        await EnsureProviderOrder(orderId, ct);
+
+        return await OrderDto(await OwnOrder(actor, orderId, ct), ct);
     }
     private async Task EnsureProviderOrder(Guid id, CancellationToken ct)
     {
@@ -119,6 +143,9 @@ public sealed partial class Marketplace : IPhaseOne
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             snapshot = await db.PaymentOrders.SingleAsync(o => o.Id == id, ct); await LockFinancialCampaign(snapshot.CampaignId, ct); await db.Entry(snapshot).ReloadAsync(ct);
+            Require(snapshot.Provider == gateway.Name,
+                "Original payment provider must be configured.", 503);
+
             if (snapshot.ProviderOrderId is not null || snapshot.RetryAtUtc > clock.GetUtcNow() || snapshot.State != PaymentState.Creating) { await tx.CommitAsync(ct); return; }
             if (snapshot.Attempts >= 10 || await db.PilotJobs.AnyAsync(j => j.Stage == "payment_reconciliation" && j.ItemId == id && j.State == PilotJobState.Exhausted, ct))
             {
@@ -149,12 +176,22 @@ public sealed partial class Marketplace : IPhaseOne
     public async Task<PaymentOrderResponse> ConfirmPayment(Actor actor, Guid id, CheckoutConfirmation request, CancellationToken ct)
     {
         Require(request.PaymentId is { Length: >= 1 and <= 100 } && request.Signature is { Length: 64 }, "Invalid payment confirmation.", 400);
-        var o = await OwnOrder(actor, id, ct); Require(o.ProviderOrderId is not null, "Provider order is not ready."); if (o.CapturedAtUtc is not null) { Require(o.ProviderPaymentId == request.PaymentId, "Payment confirmation does not match this order."); return await OrderDto(o, ct); }
+        var o = await OwnOrder(actor, id, ct);
+
+        Require(o.Provider == gateway.Name,
+            "Use the original payment provider confirmation flow.", 409);
+
+        Require(o.ProviderOrderId is not null, "Provider order is not ready."); if (o.CapturedAtUtc is not null) { Require(o.ProviderPaymentId == request.PaymentId, "Payment confirmation does not match this order."); return await OrderDto(o, ct); }
         Require(await CanCapture(o, ct), "Checkout hold expired; provider reconciliation will safely resolve any existing payment."); var p = await gateway.Confirm(o.ProviderOrderId!, request.PaymentId, request.Signature, ct); await ApplyPayment(o.Id, p, ct); return await OrderDto(o, ct);
     }
     public async Task<PaymentOrderResponse> SandboxPay(Actor actor, Guid id, bool success, CancellationToken ct)
     {
-        Require(gateway is SandboxPaymentGateway, "Sandbox checkout unavailable.", 404); var o = await OwnOrder(actor, id, ct); Require(o.ProviderOrderId is not null, "Provider order not ready."); var e = await ((SandboxPaymentGateway)gateway).Simulate(o.ProviderOrderId!, success ? "captured" : "failed", ct); await Webhook(e.Raw, e.Signature, e.EventId, ct); await ReconcileOrder(o.Id, ct); return await OrderDto(o, ct);
+        Require(gateway is SandboxPaymentGateway, "Sandbox checkout unavailable.", 404); var o = await OwnOrder(actor, id, ct);
+
+        Require(o.Provider == gateway.Name,
+            "Sandbox checkout unavailable for this provider.", 409);
+
+        Require(o.ProviderOrderId is not null, "Provider order not ready."); var e = await ((SandboxPaymentGateway)gateway).Simulate(o.ProviderOrderId!, success ? "captured" : "failed", ct); await Webhook(e.Raw, e.Signature, e.EventId, ct); await ReconcileOrder(o.Id, ct); return await OrderDto(o, ct);
     }
     public async Task Webhook(byte[] raw, string signature, string eventId, CancellationToken ct)
     {
@@ -181,9 +218,18 @@ public sealed partial class Marketplace : IPhaseOne
     }
     private async Task ApplyPayment(Guid id, ProviderPayment p, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct); var o = await db.PaymentOrders.SingleAsync(x => x.Id == id, ct); var (s, c) = await LockFinancialCampaign(o.CampaignId, ct); await db.Entry(o).ReloadAsync(ct); var now = clock.GetUtcNow();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await ApplyPaymentCore(id, p, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    private async Task ApplyPaymentCore(Guid id, ProviderPayment p, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Payment reconciliation requires an active transaction.");
+        var o = await db.PaymentOrders.SingleAsync(x => x.Id == id, ct); var (s, c) = await LockFinancialCampaign(o.CampaignId, ct); await db.Entry(o).ReloadAsync(ct); var now = clock.GetUtcNow();
         Require(p.OrderId == o.ProviderOrderId && p.AmountMinor == o.MaximumAmountMinor && p.Currency == "INR", "Provider amount mismatch.");
-        if (o.CapturedAtUtc is not null) { Require(o.ProviderPaymentId == p.Id || p.Status != "captured", "Multiple captured payments require operator reconciliation."); await tx.CommitAsync(ct); return; }
+        if (o.CapturedAtUtc is not null) { Require(o.ProviderPaymentId == p.Id || p.Status != "captured", "Multiple captured payments require operator reconciliation."); return; }
         o.ReconciledAtUtc = now; o.ErrorCode = null;
         if (p.Status == "captured")
         {
@@ -201,7 +247,7 @@ public sealed partial class Marketplace : IPhaseOne
         }
         else if (p.Status == "authorized" && o.State is PaymentState.Pending or PaymentState.Creating) o.State = PaymentState.Authorized;
         else if (p.Status == "failed" && o.State is PaymentState.Pending or PaymentState.Creating or PaymentState.Authorized) { o.State = PaymentState.Failed; Notify(o.CustomerId, NotificationType.PilotPaymentFailed, o.Id); Audit(null, "PaymentFailed", o); }
-        o.UpdatedAt = now; await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        o.UpdatedAt = now; await db.SaveChangesAsync(ct);
     }
     private void QueueRefund(PaymentOrder o, string reason, long amount)
     {

@@ -18,6 +18,17 @@ public sealed partial class Marketplace : ICheckout
         decimal Available, string Fingerprint);
     private static void CheckoutRequire(bool condition, string code, string message, int status = 409)
     { if (!condition) throw new BusinessException(status,code,message); }
+    private bool PhonePeGroupSelected => config.GetValue<bool>("PhonePe:GroupCheckoutEnabled");
+    private bool GroupPaymentsAvailable => PhonePeGroupSelected
+        ? config.GetValue<bool>("PhonePe:Enabled") && config.GetValue<bool>("PhonePe:CheckoutEnabled")
+        : gateway.Available;
+    private string GroupPaymentProvider => PhonePeGroupSelected ? "phonepe" : gateway.Name;
+    private string? GroupCheckoutKey => PhonePeGroupSelected ? null : gateway.CheckoutKeyId;
+    private bool GroupPaymentSandbox => PhonePeGroupSelected
+        ? string.Equals(config["PhonePe:Environment"], "UAT", StringComparison.OrdinalIgnoreCase)
+        : gateway.Sandbox;
+    // Conservative interim refund floor; verify against merchant contract before activation.
+    private long GroupMinimumRefundMinor => PhonePeGroupSelected ? 100L : gateway.MinimumRefundMinor;
     private static string QuoteOperation(Guid id) => "checkout-" + id.ToString("N");
     private IDataProtector QuoteProtector(Actor actor, Guid dealId) => protection.CreateProtector(
         "Groudeal.Checkout.Quote.v1",actor.UserId.ToString("N"),dealId.ToString("N"));
@@ -43,7 +54,7 @@ public sealed partial class Marketplace : ICheckout
         if (strict) _ = SupportedDealArea(c.ServiceArea);
         if (strict)
         {
-            CheckoutRequire(config.GetValue<bool>("Pilot:Enabled") && gateway.Available,"payments_unavailable","Payments are not activated.",503);
+            CheckoutRequire(config.GetValue<bool>("Pilot:Enabled") && GroupPaymentsAvailable,"payments_unavailable","Payments are not activated.",503);
             CheckoutRequire(Enum.IsDefined(request.FulfillmentMode),"fulfillment_unavailable","Choose a supported fulfillment mode.",400);
         }
         var now = clock.GetUtcNow();
@@ -94,12 +105,13 @@ public sealed partial class Marketplace : ICheckout
         var maximumPrice = tiers[0].UnitPrice;
         CheckoutRequire(tiers.All(t => TierPricing.Minor(t.UnitPrice * request.Quantity) > 0),"unsupported_payment_amount","Quantity is below supported currency precision.",400);
         var maximumAmount = checked(TierPricing.Minor(maximumPrice * request.Quantity) + fee);
-        TierPricing.ValidateRefundability(maximumAmount,tiers.Select(t => checked(TierPricing.Minor(t.UnitPrice * request.Quantity) + fee)),gateway.MinimumRefundMinor);
+        CheckoutRequire(!PhonePeGroupSelected || maximumAmount >= 100,"unsupported_payment_amount","Minimum payment is INR 1.",400);
+        TierPricing.ValidateRefundability(maximumAmount,tiers.Select(t => checked(TierPricing.Minor(t.UnitPrice * request.Quantity) + fee)),GroupMinimumRefundMinor);
         var progress = GroupDealRules.Progress(tiers,c.ReservedQuantity);
         var fingerprint = Digest(JsonSerializer.Serialize(new { c.SellerId,c.ProductVariantId,c.SellerLocationId,c.Title,c.Description,
             c.ReferenceUnitPrice,c.MinimumReservationQuantity,c.MaximumReservationQuantity,c.TargetQuantity,c.StartsAtUtc,c.ExpiresAtUtc,
             c.ServiceArea,c.OfferTerms,c.NearTargetQuantity,c.NearTargetAccepted,package,tiers,progress.CurrentTier,fee,
-            postalCodes = area.PostalCodes.Order(StringComparer.Ordinal).ToArray(),gateway.Name,gateway.CheckoutKeyId,gateway.MinimumRefundMinor }));
+            postalCodes = area.PostalCodes.Order(StringComparer.Ordinal).ToArray(),Provider = GroupPaymentProvider, CheckoutKeyId = GroupCheckoutKey, MinimumRefundMinor = GroupMinimumRefundMinor }));
         return new(package,tiers,progress,progress.CurrentTier?.UnitPrice ?? maximumPrice,maximumPrice,fee,maximumAmount,available,fingerprint);
     }
 
@@ -115,7 +127,7 @@ public sealed partial class Marketplace : ICheckout
         return new(token,dealId,selection.Package,request.Quantity,selection.Progress,selection.CurrentPrice,selection.MaximumPrice,
             TierPricing.Minor(selection.CurrentPrice * request.Quantity),TierPricing.Minor(selection.MaximumPrice * request.Quantity),
             request.FulfillmentMode,selection.Fee,selection.MaximumAmount,selection.MaximumAmount,"INR",selection.Available,expires,now,
-            gateway.Name,gateway.CheckoutKeyId,gateway.Sandbox);
+            GroupPaymentProvider,GroupCheckoutKey,GroupPaymentSandbox);
     }
 
     public async Task<CheckoutStatusResponse> ConfirmCheckout(Actor actor, Guid dealId, CheckoutConfirmRequest request, CancellationToken ct)
@@ -151,6 +163,7 @@ public sealed partial class Marketplace : ICheckout
     {
         var order = await OwnOrder(actor,orderId,ct);
         if (order.CapturedAtUtc is not null) return await CheckoutStatus(actor,orderId,ct);
+        if (order.Provider == "phonepe") return await CheckoutStatus(actor,orderId,ct);
         CheckoutRequire(gateway.Available && order.Provider == gateway.Name,"payments_unavailable","Original payment provider is unavailable; stored status remains readable.",503);
         if (order.CapturedAtUtc is null && (order.RetryAtUtc is null || order.RetryAtUtc <= clock.GetUtcNow()))
             await PhaseJob(m => m.ReconcileOrder(orderId,ct),"payment_reconciliation",orderId,ct);
@@ -167,14 +180,15 @@ public sealed partial class Marketplace : ICheckout
         var refunds = await db.PaymentRefunds.AsNoTracking().Where(r => r.PaymentOrderId == orderId).OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)
             .Select(r => new CheckoutRefund(r.Id,r.AmountMinor,r.State,r.Reason,r.ProviderRefundId,r.CreatedAt,r.UpdatedAt)).ToListAsync(ct);
         var job = await db.PilotJobs.AsNoTracking().SingleOrDefaultAsync(j => j.Stage == "payment_reconciliation" && j.ItemId == orderId,ct);
-        var requiresOperator = (order.CapturedAtUtc is null && (job?.State == PilotJobState.Exhausted || order.Attempts >= 10 || order.Provider != gateway.Name))
-            || refunds.Any(r => r.State == RefundState.Exhausted || (r.State != RefundState.Completed && order.Provider != gateway.Name));
+        var isPhonePe = order.Provider == "phonepe";
+        var requiresOperator = (order.CapturedAtUtc is null && (job?.State == PilotJobState.Exhausted || order.Attempts >= 10 || (!isPhonePe && order.Provider != gateway.Name)))
+            || refunds.Any(r => r.State == RefundState.Exhausted || (r.State != RefundState.Completed && (!isPhonePe && order.Provider != gateway.Name)));
         var now = clock.GetUtcNow();
         var state = CheckoutRules.Status(order.State,participated,order.ExpiresAtUtc <= now,
             order.RefundedMinor > 0 && refunds.Count > 0 && refunds.All(r => r.State == RefundState.Completed));
         var next = new[] { order.RetryAtUtc,job?.NextAttemptAtUtc }.Where(t => t.HasValue).Max();
         var response = new CheckoutStatusResponse(await OrderDto(order,ct),state.Status,state.Code,participated,
-            gateway.Available && !requiresOperator && order.CapturedAtUtc is null && (next is null || next <= now),requiresOperator,next,refunds,now,"INR",gateway.Available && order.Provider == gateway.Name ? gateway.CheckoutKeyId : null);
+            !isPhonePe && gateway.Available && !requiresOperator && order.CapturedAtUtc is null && (next is null || next <= now),requiresOperator,next,refunds,now,"INR",gateway.Available && order.Provider == gateway.Name ? gateway.CheckoutKeyId : null);
         await tx.CommitAsync(ct); return response;
     }
 }

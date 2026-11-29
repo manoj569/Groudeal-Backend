@@ -1,10 +1,11 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <InterceptorsNamespaces>$(InterceptorsNamespaces);Microsoft.AspNetCore.OpenApi.Generated</InterceptorsNamespaces>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>6351d926-5bd2-4598-a231-eecb634625da</UserSecretsId>
   </PropertyGroup>
 
   <ItemGroup>
