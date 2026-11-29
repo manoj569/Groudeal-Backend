@@ -27,7 +27,7 @@ public record DealCard(Guid Id, Guid ProductId, Guid CategoryId, string Title, s
     decimal MinimumQuantity, decimal TargetQuantity, decimal? NextTierQuantity, decimal? NextTierUnitPrice,
     decimal ProgressPercent, CampaignStatus Status, DateTimeOffset PublishedAtUtc, DateTimeOffset EndsAtUtc,
     string ServiceArea, string Locality, bool PickupAvailable, bool DeliveryAvailable,
-    Guid SellerId = default, Guid VariantId = default, string VariantName = "", UnitOfMeasure Unit = default, decimal UnitQuantity = 0,
+    Guid SellerId, Guid VariantId, string VariantName = "", UnitOfMeasure Unit = default, decimal UnitQuantity = 0,
     decimal ReservedQuantity = 0, decimal CommittedQuantity = 0, decimal AvailableQuantity = 0, DateTimeOffset? StartsAtUtc = null,
     string? ImageUrl = null, IReadOnlyList<GroupDealTier>? Tiers = null)
 { public string Type => "deal"; }

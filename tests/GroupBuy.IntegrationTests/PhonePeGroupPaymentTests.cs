@@ -23,7 +23,8 @@ public partial class BackendTests
     public async Task PhonePe_group_payment_reconciliation(
         string scenario)
     {
-        var x = await Setup(
+        await using var scenarioDatabase = await fixture.CreateScenarioAsync();
+        var x = await new BackendTests(scenarioDatabase).Setup(
             4,
             true,
             disableWorker: true);
@@ -119,7 +120,7 @@ public partial class BackendTests
                 db,
                 TimeProvider.System);
 
-            await inbox.EnqueueAsync(
+            var enqueued = await inbox.EnqueueAsync(
                 new PhonePeWebhookPayload
                 {
                     Event = isFailed
@@ -142,6 +143,8 @@ public partial class BackendTests
             lease = (await leases.AcquireAsync())!;
 
             Assert.NotNull(lease);
+            Assert.False(enqueued.IsDuplicate);
+            Assert.Equal(enqueued.InboxId, lease.InboxId);
         }
 
         var verification =

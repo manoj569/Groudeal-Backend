@@ -23,7 +23,8 @@ public partial class BackendTests
     public async Task PhonePe_instant_payment_reconciliation(
         string scenario)
     {
-        var x = await Setup(
+        await using var scenarioDatabase = await fixture.CreateScenarioAsync();
+        var x = await new BackendTests(scenarioDatabase).Setup(
             10,
             true,
             disableWorker: true);
