@@ -17,7 +17,22 @@ public record SellerReservationResponse(Guid Id, Guid CampaignId, decimal Quanti
 public record CampaignPerformanceResponse(OperationCampaignResponse Campaign, int TotalReservations, int ActiveReservations, int CancelledReservations, int CollectedPickups, decimal FulfilledValueInr);
 public record ReservationDetailResponse(ReservationResponse Reservation, CampaignStatus CampaignStatus, PickupResponse Location, DateTimeOffset? ConfirmationDeadlineUtc, DateTimeOffset? PickupDeadlineUtc, Guid? PickupId, string NextAction, string PaymentStatus = "NotTracked");
 public record PickupDetailResponse(Guid Id, Guid ReservationId, Guid CampaignId, PickupStatus Status, decimal Quantity, decimal TotalPriceSnapshot, string Instructions, DateTimeOffset DeadlineUtc, PickupPaymentPolicy PaymentPolicy, string NextAction, bool UsesTierPricing = false, Guid? FulfillmentId = null);
-public record NotificationResponse(Guid Id, NotificationType Type, Guid EntityId, DateTimeOffset CreatedAtUtc, DateTimeOffset? ReadAtUtc);
+public record NotificationResponse(Guid Id, NotificationType Type, Guid EntityId, DateTimeOffset CreatedAtUtc, DateTimeOffset? ReadAtUtc)
+{
+    public string? ResourceType => Type is NotificationType.InstantPaymentCaptured or NotificationType.InstantPaymentFailed
+        or NotificationType.InstantPickupReady or NotificationType.InstantPickupCompleted or NotificationType.InstantOrderCancelled
+        or NotificationType.InstantRefundCompleted ? "InstantOrder" : null;
+    public string? Description => Type switch
+    {
+        NotificationType.InstantPaymentCaptured => "Payment confirmed. The seller will prepare your order.",
+        NotificationType.InstantPaymentFailed => "Payment failed. Check your order before attempting another payment.",
+        NotificationType.InstantPickupReady => "Your order is ready. Open your order to request a secure pickup pass.",
+        NotificationType.InstantPickupCompleted => "Your order has been collected.",
+        NotificationType.InstantOrderCancelled => "Your unpaid order was cancelled.",
+        NotificationType.InstantRefundCompleted => "Your refund has been confirmed by the payment provider.",
+        _ => null
+    };
+}
 public record OperationsHealthResponse(DateTimeOffset CheckedAtUtc, int RetryingCampaigns, int OverdueCampaigns, int MaximumFailureCount, int LegacyCampaignsRequiringReview, WorkerSnapshot? Worker = null, int ExhaustedCampaigns = 0, int WorkerMaxAttempts = 10);
 
 public interface IOperations

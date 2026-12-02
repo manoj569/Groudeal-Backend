@@ -27,6 +27,8 @@ public sealed partial class MarketplaceDb
             });
 
             e.HasKey(x => x.Id);
+            e.Property(x => x.PickupTokenHash).HasMaxLength(64);
+            e.Property(x => x.PickupCodeHash).HasMaxLength(64);
 
             e.Property(x => x.Currency)
                 .HasMaxLength(3)

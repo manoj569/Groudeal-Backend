@@ -75,7 +75,7 @@ public partial class BackendTests
             }
 
             environment["ConnectionStrings__Database"] = secure.ConnectionString;
-            using var factory = new ApiFactory(secure.ConnectionString, "Production", settings);
+            using var factory = new ApiFactory(secure.ConnectionString, "Production", settings, disableWorker: false);
             using var client = factory.CreateClientWithEnvironmentVariables(environment, new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
 

@@ -25,7 +25,8 @@ public partial class BackendTests
     [Fact, Trait("Sprint5", "Security")]
     public async Task Graceful_host_shutdown_stops_the_existing_worker()
     {
-        var f = new ApiFactory(fixture.Connection); using var client = f.CreateClient();
+        var f = new ApiFactory(fixture.Connection, disableWorker: false); using var client = f.CreateClient();
+        Assert.Contains(f.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(), service => service is GroupBuy.API.ExpiryWorker);
         var health = f.Services.GetRequiredService<WorkerHealthState>();
         await f.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
         Assert.False(health.Read().Running);

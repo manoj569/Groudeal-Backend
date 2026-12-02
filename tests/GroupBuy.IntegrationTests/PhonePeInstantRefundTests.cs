@@ -611,5 +611,11 @@ public partial class BackendTests
                 PhonePeWebhookProcessingStatus.Completed,
                 subsequentInbox.ProcessingStatus);
         }
+        Assert.Equal(saved.Status == InstantOrderStatus.Refunded ? 1 : 0,
+            await check.Notifications.CountAsync(n => n.EntityId == orderId && n.Type == NotificationType.InstantRefundCompleted));
+        var ownedRefunds = await Read<InstantRefundResponse[]>(await customer.GetAsync($"/api/v1/me/instant-orders/{orderId}/refunds"));
+        Assert.Single(ownedRefunds);
+        Assert.Equal(mapping.Status, ownedRefunds[0].Status);
+        Assert.Equal(mapping.AmountMinor, ownedRefunds[0].AmountMinor);
     }
 }

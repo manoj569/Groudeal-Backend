@@ -287,6 +287,11 @@ public sealed partial class Marketplace
     {
         Require(await db.Notifications.Where(n => n.Id == id && n.RecipientUserId == actor.UserId).ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAtUtc, n => n.ReadAtUtc ?? clock.GetUtcNow()), ct) == 1, "Resource not found.", 404);
     }
+    public Task<int> UnreadNotificationCount(Actor actor, CancellationToken ct) =>
+        db.Notifications.CountAsync(n => n.RecipientUserId == actor.UserId && n.ReadAtUtc == null, ct);
+    public Task<int> ReadAllNotifications(Actor actor, CancellationToken ct) =>
+        db.Notifications.Where(n => n.RecipientUserId == actor.UserId && n.ReadAtUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAtUtc, clock.GetUtcNow()), ct);
 
     private IQueryable<GroupBuyCampaign> DueCampaigns(DateTimeOffset now) => db.Campaigns.AsNoTracking().Where(c => !c.UsesTierPricing).Where(c =>
         ((c.Status == CampaignStatus.Open || c.Status == CampaignStatus.Scheduled || c.Status == CampaignStatus.PendingApproval) && c.ExpiresAtUtc <= now) ||

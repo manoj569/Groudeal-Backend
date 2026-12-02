@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Diagnostics;
@@ -38,23 +39,25 @@ public sealed class DatabaseFixture : IAsyncLifetime, IAsyncDisposable
         }
         await InitializeDatabaseAsync(configuredConnection ?? throw new InvalidOperationException("Test database connection was not configured."));
     }
-    private async Task InitializeDatabaseAsync(string adminConnectionString)
+    private async Task InitializeDatabaseAsync(string adminConnectionString, string? targetMigration = null)
     {
         ValidateAdminConnectionIsolated(adminConnectionString);
         adminConnection = adminConnectionString;
         await using var connection = new NpgsqlConnection(adminConnectionString); await connection.OpenAsync();
         await using var command = new NpgsqlCommand($"CREATE DATABASE {name}", connection); await command.ExecuteNonQueryAsync();
         Connection = new NpgsqlConnectionStringBuilder(adminConnectionString) { Database = name }.ConnectionString;
-        await using var db = new MarketplaceDb(new DbContextOptionsBuilder<MarketplaceDb>().UseNpgsql(Connection).Options); await db.Database.MigrateAsync();
+        await using var db = new MarketplaceDb(new DbContextOptionsBuilder<MarketplaceDb>().UseNpgsql(Connection).Options);
+        if (targetMigration is null) await db.Database.MigrateAsync();
+        else await db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync(targetMigration);
     }
-    internal async Task<DatabaseFixture> CreateScenarioAsync()
+    internal async Task<DatabaseFixture> CreateScenarioAsync(string? targetMigration = null)
     {
         // Reuse only the verified disposable server, never another scenario's queue.
         // This fixture owns a fresh migrated database, but not the parent's container.
         var scenario = new DatabaseFixture();
         try
         {
-            await scenario.InitializeDatabaseAsync(adminConnection ?? throw new InvalidOperationException("Test server is not initialized."));
+            await scenario.InitializeDatabaseAsync(adminConnection ?? throw new InvalidOperationException("Test server is not initialized."), targetMigration);
             return scenario;
         }
         catch { await scenario.DisposeAsync(); throw; }
@@ -105,7 +108,8 @@ public sealed class DatabaseFixture : IAsyncLifetime, IAsyncDisposable
         if (container is not null) await container.DisposeAsync();
     }
 }
-public sealed class ApiFactory(string connection, string environment = "Development", Dictionary<string, string?>? overrides = null, bool disableWorker = false) : WebApplicationFactory<Program>
+// Ordinary API scenarios control processing explicitly; worker lifecycle tests opt in.
+public sealed class ApiFactory(string connection, string environment = "Development", Dictionary<string, string?>? overrides = null, bool disableWorker = true, Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
     internal readonly System.Collections.Concurrent.ConcurrentQueue<string> SafeErrors = new();
     private sealed class SafeErrorLogger(ILoggerFactory factory, System.Collections.Concurrent.ConcurrentQueue<string> errors) : ILogger<GroupBuy.API.Errors>
@@ -144,12 +148,18 @@ public sealed class ApiFactory(string connection, string environment = "Developm
     {
         // Cover client-options overloads and WithWebHostBuilder factories too.
         // Only startup/environment capture is serialized; test requests remain parallel.
-        lock (HostStartupLock) return base.CreateHost(builder);
+        lock (HostStartupLock)
+        {
+            var host = base.CreateHost(builder);
+            TestHostDiagnostics.Observe(host);
+            return host;
+        }
     }
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
         builder.ConfigureServices(s => s.AddSingleton<ILogger<GroupBuy.API.Errors>>(p => new SafeErrorLogger(p.GetRequiredService<ILoggerFactory>(), SafeErrors)));
+        if (configureServices is not null) builder.ConfigureServices(configureServices);
         if(disableWorker)builder.ConfigureServices(s=>{
             foreach(var service in s.Where(d=>d.ImplementationType==typeof(GroupBuy.API.ExpiryWorker)).ToArray())s.Remove(service);
         });
@@ -185,7 +195,8 @@ public partial class BackendTests(DatabaseFixture fixture) : IClassFixture<Datab
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private static async Task<T> Read<T>(HttpResponseMessage response) { var body = await response.Content.ReadAsStringAsync(); Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {body}"); return JsonSerializer.Deserialize<T>(body, Json)!; }
-    internal static async Task<UserResponse> Register(HttpClient client, string prefix) => await Read<UserResponse>(await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest($"{prefix}-{Guid.NewGuid():N}@example.invalid", "Strong!Password123", prefix)));
+    internal static Task<UserResponse> Register(HttpClient client, string prefix) => TestHostDiagnostics.Registration(prefix,
+        async () => await Read<UserResponse>(await client.PostAsJsonAsync("/api/v1/auth/register", new RegisterRequest($"{prefix}-{Guid.NewGuid():N}@example.invalid", "Strong!Password123", prefix))));
     internal static async Task Login(HttpClient client, UserResponse user)
     {
         var t = await Read<TokenResponse>(await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(user.Email!, "Strong!Password123"))); var access = t.AccessToken ?? (await CompleteMfa(client, user, t)).AccessToken; client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", access);
@@ -196,33 +207,61 @@ public partial class BackendTests(DatabaseFixture fixture) : IClassFixture<Datab
         if (role == "Admin") { user!.MfaEnrollmentAllowedUntilUtc = DateTimeOffset.UtcNow.AddMinutes(15); Assert.True((await manager.UpdateAsync(user)).Succeeded); }
     }
     private static SellerRequest SellerRequest(string name) => new(name, SellerType.Grocery, "Integration seller", "shop@example.invalid", "+919876543210", "12345678901234", new("Pickup Road", null, "Area", "City", "State", "110001", null, null));
-    private async Task<(ApiFactory Factory, HttpClient Admin, HttpClient Seller, HttpClient Customer, Guid Campaign, Guid CustomerId)> Setup(decimal target = 10, bool tier = false, bool disableWorker = false, ProductType dealType = ProductType.Physical, bool demandLinked = false, IReadOnlyList<PriceTierRequest>? priceTiers = null, bool catalogDemand = false)
+    // Business scenarios drive Tick/Process explicitly. An unsolicited scanner can
+    // claim another scenario's due rows in the class fixture's shared database.
+    // Lifecycle, restart recovery and production-health tests opt into the real worker.
+    private async Task<(ApiFactory Factory, HttpClient Admin, HttpClient Seller, HttpClient Customer, Guid Campaign, Guid CustomerId)> Setup(decimal target = 10, bool tier = false, bool disableWorker = true, ProductType dealType = ProductType.Physical, bool demandLinked = false, IReadOnlyList<PriceTierRequest>? priceTiers = null, bool catalogDemand = false, Action<ApiFactory>? onStarted = null, string? sellerPostalCode = null, IReadOnlyDictionary<string, string?>? setupOverrides = null, Action<IServiceCollection>? configureServices = null)
     {
-        var f = new ApiFactory(fixture.Connection, overrides: tier ? new() {
+        var settings = tier ? new Dictionary<string, string?> {
             ["Pilot:Enabled"]="true",["Pilot:ServiceAreas:0:Id"]="synthetic-area",["Pilot:ServiceAreas:0:Name"]="Synthetic test area",["Pilot:ServiceAreas:0:PostalCodes:0"]=demandLinked ? "900001" : "TEST01",["Pilot:DeliveryFeeMinor"]="3000",
             ["Payments:Enabled"]="true",["Payments:Provider"]="Sandbox",["Payments:SandboxEnabled"]="true",["Payments:SandboxWebhookSecret"]=Convert.ToHexString(RandomNumberGenerator.GetBytes(32))
-        } : null, disableWorker: disableWorker); var admin = f.CreateClient(); var seller = f.CreateClient(); var customer = f.CreateClient();
-        var s = await Register(seller, "seller"); await Login(seller, s); var c = await Register(customer, "customer"); await Login(customer, c);
-        var profile = await Read<SellerResponse>(await seller.PostAsJsonAsync("/api/v1/seller/profile", SellerRequest("Test Shop")));
-        var unapproved = await seller.PostAsJsonAsync("/api/v1/seller/group-buys", new CampaignRequest(Guid.NewGuid(), Guid.NewGuid(), "Test", "", 100, 80, target, 1, dealType == ProductType.Physical ? target : 1, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)));
-        Assert.Equal(HttpStatusCode.Forbidden, unapproved.StatusCode);
-        // Enroll/authenticate immediately before Admin work, keeping real MFA/token expiry rules intact.
-        var a = await Register(admin, "admin"); await Role(f, a.Id, "Admin"); await Login(admin, a);
-        await Read<SellerReviewResponse>(await admin.PostAsJsonAsync($"/api/v1/admin/sellers/{profile.Id}/approve", new ReviewRequest(null))); await Login(seller, s);
-        var product = await Read<ProductResponse>(await seller.PostAsJsonAsync("/api/v1/seller/products", new ProductRequest(CategorySeed.All[1].Id, "Wheat", "wheat", "Test", dealType, Guid.NewGuid().ToString("N"), "1 unit", dealType == ProductType.Physical ? UnitOfMeasure.Kilogram : UnitOfMeasure.Piece, 1, "{}")));
-        if (dealType == ProductType.Physical) await Read<InventoryResponse>(await seller.PutAsJsonAsync($"/api/v1/seller/inventory/{product.Variants[0].Id}", new InventoryRequest(target, 0)));
-        var campaign = await Read<CampaignResponse>(await seller.PostAsJsonAsync("/api/v1/seller/group-buys", new CampaignRequest(product.Variants[0].Id, profile.PickupLocations[0].Id, "Test wheat", "Test", 100, 80, target, 1, dealType == ProductType.Physical ? target : 1, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1))));
-        if(tier)await Read<TierCampaignResponse>(await seller.PutAsJsonAsync($"/api/v1/mvp/seller/campaigns/{campaign.Id}/tiers",new TierConfigurationRequest("synthetic-area",priceTiers ?? [new(target/2,80),new(target,60)],null)));
-        if (demandLinked)
+        } : new Dictionary<string, string?>();
+        foreach (var entry in setupOverrides ?? new Dictionary<string, string?>()) settings[entry.Key] = entry.Value;
+        var f = new ApiFactory(fixture.Connection, overrides: settings, disableWorker: disableWorker, configureServices: configureServices);
+        HttpClient? admin = null, seller = null, customer = null;
+        try
         {
-            await using var scope = f.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<MarketplaceDb>();
-            var demand = new DiscoveryDemand { Title = "Synthetic opportunity", ServiceArea = "synthetic-area", CategoryId = product.CategoryId, DemandType = dealType == ProductType.Physical ? DemandType.Product : DemandType.Service, ProductId = catalogDemand ? product.Id : null, LegacyIdentity = false, NormalizedTitle = catalogDemand ? "" : Guid.NewGuid().ToString("N") };
-            db.DiscoveryDemands.Add(demand); await db.SaveChangesAsync();
-            await Read<CampaignResponse>(await seller.PutAsJsonAsync($"/api/v1/seller/group-buys/{campaign.Id}/demand-offer", new LinkDemandOfferRequest(demand.Id, "Synthetic customer terms for entitlement redemption.")));
+            admin = f.CreateClient(); seller = f.CreateClient(); customer = f.CreateClient();
+            onStarted?.Invoke(f);
+            var s = await Register(seller, "seller"); await Login(seller, s); var c = await Register(customer, "customer"); await Login(customer, c);
+            var sellerRequest = SellerRequest("Test Shop");
+            if (sellerPostalCode is not null) sellerRequest = sellerRequest with { Location = sellerRequest.Location with { PostalCode = sellerPostalCode } };
+            var profile = await Read<SellerResponse>(await seller.PostAsJsonAsync("/api/v1/seller/profile", sellerRequest));
+            var unapproved = await seller.PostAsJsonAsync("/api/v1/seller/group-buys", new CampaignRequest(Guid.NewGuid(), Guid.NewGuid(), "Test", "", 100, 80, target, 1, dealType == ProductType.Physical ? target : 1, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1)));
+            Assert.Equal(HttpStatusCode.Forbidden, unapproved.StatusCode);
+            // Enroll/authenticate immediately before Admin work, keeping real MFA/token expiry rules intact.
+            var a = await Register(admin, "admin"); await Role(f, a.Id, "Admin"); await Login(admin, a);
+            await Read<SellerReviewResponse>(await admin.PostAsJsonAsync($"/api/v1/admin/sellers/{profile.Id}/approve", new ReviewRequest(null))); await Login(seller, s);
+            var product = await Read<ProductResponse>(await seller.PostAsJsonAsync("/api/v1/seller/products", new ProductRequest(CategorySeed.All[1].Id, "Wheat", "wheat", "Test", dealType, Guid.NewGuid().ToString("N"), "1 unit", dealType == ProductType.Physical ? UnitOfMeasure.Kilogram : UnitOfMeasure.Piece, 1, "{}")));
+            if (dealType == ProductType.Physical) await Read<InventoryResponse>(await seller.PutAsJsonAsync($"/api/v1/seller/inventory/{product.Variants[0].Id}", new InventoryRequest(target, 0)));
+            var campaign = await Read<CampaignResponse>(await seller.PostAsJsonAsync("/api/v1/seller/group-buys", new CampaignRequest(product.Variants[0].Id, profile.PickupLocations[0].Id, "Test wheat", "Test", 100, 80, target, 1, dealType == ProductType.Physical ? target : 1, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1))));
+            if(tier)await Read<TierCampaignResponse>(await seller.PutAsJsonAsync($"/api/v1/mvp/seller/campaigns/{campaign.Id}/tiers",new TierConfigurationRequest("synthetic-area",priceTiers ?? [new(target/2,80),new(target,60)],null)));
+            if (demandLinked)
+            {
+                await using var scope = f.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<MarketplaceDb>();
+                var demand = new DiscoveryDemand { Title = "Synthetic opportunity", ServiceArea = "synthetic-area", CategoryId = product.CategoryId, DemandType = dealType == ProductType.Physical ? DemandType.Product : DemandType.Service, ProductId = catalogDemand ? product.Id : null, LegacyIdentity = false, NormalizedTitle = catalogDemand ? "" : Guid.NewGuid().ToString("N") };
+                db.DiscoveryDemands.Add(demand); await db.SaveChangesAsync();
+                await Read<CampaignResponse>(await seller.PutAsJsonAsync($"/api/v1/seller/group-buys/{campaign.Id}/demand-offer", new LinkDemandOfferRequest(demand.Id, "Synthetic customer terms for entitlement redemption.")));
+            }
+            await Read<CampaignResponse>(await seller.PostAsync($"/api/v1/seller/group-buys/{campaign.Id}/submit", null));
+            await Read<CampaignResponse>(await admin.PostAsJsonAsync($"/api/v1/admin/group-buys/{campaign.Id}/approve", new ReviewRequest(null)));
+            return (f, admin, seller, customer, campaign.Id, c.Id);
         }
-        await Read<CampaignResponse>(await seller.PostAsync($"/api/v1/seller/group-buys/{campaign.Id}/submit", null));
-        await Read<CampaignResponse>(await admin.PostAsJsonAsync($"/api/v1/admin/group-buys/{campaign.Id}/approve", new ReviewRequest(null)));
-        return (f, admin, seller, customer, campaign.Id, c.Id);
+        catch (Exception setupError)
+        {
+            // Setup may fail before ownership reaches the caller's using statements.
+            // Stop the owned host/workers so later tests cannot inherit a live host.
+            try
+            {
+                admin?.Dispose(); seller?.Dispose(); customer?.Dispose();
+                await f.DisposeAsync();
+            }
+            catch (Exception cleanupError)
+            {
+                throw new AggregateException("Test setup and owned host cleanup failed.", setupError, cleanupError);
+            }
+            throw;
+        }
     }
     [Fact]
     public async Task Jwt_rejects_expiry_wrong_issuer_audience_signature_and_algorithm()

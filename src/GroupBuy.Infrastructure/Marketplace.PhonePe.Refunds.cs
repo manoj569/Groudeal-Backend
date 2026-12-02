@@ -408,5 +408,6 @@ public sealed partial class Marketplace
             null,
             "PhonePeInstantRefundCompleted",
             order);
+        Notify(order.CustomerId, NotificationType.InstantRefundCompleted, order.Id);
     }
 }

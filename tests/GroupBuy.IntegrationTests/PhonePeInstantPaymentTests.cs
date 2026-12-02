@@ -454,5 +454,13 @@ public partial class BackendTests
                 PhonePeWebhookProcessingStatus.Completed,
                 subsequentInbox.ProcessingStatus);
         }
+        Assert.Equal(saved.Status == InstantOrderStatus.Paid ? 1 : 0,
+            await check.Notifications.CountAsync(n => n.EntityId == orderId && n.Type == NotificationType.InstantPaymentCaptured));
+        Assert.Equal(scenario == "failed" ? 1 : 0,
+            await check.Notifications.CountAsync(n => n.EntityId == orderId && n.Type == NotificationType.InstantPaymentFailed));
+        var ownedStatus = await Read<InstantPaymentStatus>(await customer.GetAsync($"/api/v1/me/instant-orders/{orderId}/payment-status"));
+        Assert.Equal("PhonePe", ownedStatus.Provider);
+        Assert.Equal(providerOrderId, ownedStatus.TransactionReference);
+        Assert.Equal(saved.PaidAtUtc, ownedStatus.PaidAtUtc);
     }
 }

@@ -105,10 +105,12 @@ public sealed partial class Marketplace
     // Key the low-entropy backup code against offline enumeration. High-entropy QR
     // tokens have a separate indexed SHA-256 lookup; the owned record binds their state.
     private string PassHash(OrderFulfillment f,string secret)
+        => PassHash(f.Id, f.CodeVersion, secret, "Groudeal.FulfillmentPass.Key.v1");
+    private string PassHash(Guid id, int version, string secret, string purpose)
     {
         var key=System.Text.Encoding.UTF8.GetBytes(config["Jwt:SigningKey"]??throw new InvalidOperationException("Pass protection key unavailable."));
-        var derived=HMACSHA256.HashData(key,System.Text.Encoding.UTF8.GetBytes("Groudeal.FulfillmentPass.Key.v1"));
-        return Convert.ToHexString(HMACSHA256.HashData(derived,System.Text.Encoding.UTF8.GetBytes($"{f.Id:N}:{f.CodeVersion}:{secret}")));
+        var derived=HMACSHA256.HashData(key,System.Text.Encoding.UTF8.GetBytes(purpose));
+        return Convert.ToHexString(HMACSHA256.HashData(derived,System.Text.Encoding.UTF8.GetBytes($"{id:N}:{version}:{secret}")));
     }
     public async Task<FulfillmentResponse> VerifyOpaquePass(Actor actor,SecretRequest request,CancellationToken ct)
     {
