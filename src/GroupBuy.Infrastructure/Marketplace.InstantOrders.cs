@@ -18,7 +18,16 @@ public sealed partial class Marketplace : IInstantOrders
     private InstantOrderResponse InstantDto(InstantOrder o) => new(o.Id, o.CustomerId, o.SellerId,
         o.ProductVariantId, o.SellerLocationId, o.Quantity, o.UnitPriceSnapshot, o.TotalAmount,
         o.Currency, o.Status == InstantOrderStatus.PendingPayment && o.ExpiresAtUtc <= clock.GetUtcNow()
-            ? InstantOrderStatus.Expired : o.Status, o.CreatedAt, o.ExpiresAtUtc, o.PaidAtUtc);
+            ? InstantOrderStatus.Expired : o.Status, o.CreatedAt, o.ExpiresAtUtc, o.PaidAtUtc)
+        {
+            ReadyAtUtc = o.ReadyAtUtc, CompletedAtUtc = o.CompletedAtUtc, CancelledAtUtc = o.CancelledAtUtc,
+            CanCancel = o.Status == InstantOrderStatus.PendingPayment && o.PaidAtUtc == null && o.ExpiresAtUtc > clock.GetUtcNow(),
+            CanRequestPickupPass = o.Status == InstantOrderStatus.ReadyForPickup && o.PaidAtUtc != null &&
+                (o.PickupLockedUntilUtc == null || o.PickupLockedUntilUtc <= clock.GetUtcNow()) &&
+                (o.PickupIssuedAtUtc == null || o.PickupIssuedAtUtc <= clock.GetUtcNow().AddMinutes(-1)),
+            PassRequestAvailableAtUtc = o.PickupLockedUntilUtc == null || o.PickupIssuedAtUtc?.AddMinutes(1) > o.PickupLockedUntilUtc
+                ? o.PickupIssuedAtUtc?.AddMinutes(1) : o.PickupLockedUntilUtc
+        };
 
     public async Task<InstantOrderResponse> CreateInstantOrder(Actor actor, CreateInstantOrderRequest request, CancellationToken ct)
     {
@@ -60,14 +69,42 @@ public sealed partial class Marketplace : IInstantOrders
     }
 
     public async Task<InstantOrderResponse> GetInstantOrder(Actor actor, Guid id, CancellationToken ct)
-        => InstantDto(await db.InstantOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && o.CustomerId == actor.UserId, ct) ?? throw Missing());
+    {
+        var order = await db.InstantOrders.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id && o.CustomerId == actor.UserId, ct) ?? throw Missing();
+        return (await InstantDisplays([order], ct)).Single();
+    }
 
-    public async Task<PageResponse<InstantOrderResponse>> MyInstantOrders(Actor actor, PageRequest page, CancellationToken ct)
+    private async Task<IReadOnlyList<InstantOrderResponse>> InstantDisplays(IReadOnlyList<InstantOrder> orders, CancellationToken ct)
+    {
+        var ids = orders.Select(o => o.Id).ToArray();
+        var displays = await (from o in db.InstantOrders.AsNoTracking()
+            join v in db.Variants on o.ProductVariantId equals v.Id
+            join p in db.Products on v.ProductId equals p.Id
+            join s in db.Sellers on o.SellerId equals s.Id
+            join l in db.Locations on o.SellerLocationId equals l.Id
+            where ids.Contains(o.Id)
+            select new { o.Id, Display = new InstantOrderDisplay(p.Name, v.VariantName, v.UnitOfMeasure,
+                v.UnitQuantity, s.BusinessName, new PickupResponse(l.Id, l.AddressLine1, l.AddressLine2, l.Area, l.City, l.State, l.PostalCode)) })
+            .ToDictionaryAsync(x => x.Id, x => x.Display, ct);
+        return orders.Select(o => InstantDto(o) with { Display = displays.GetValueOrDefault(o.Id) }).ToArray();
+    }
+
+    public async Task<PageResponse<InstantOrderResponse>> MyInstantOrders(Actor actor, PageRequest page, CancellationToken ct, InstantOrderStatus? status = null)
     {
         Page(page);
         var q = db.InstantOrders.AsNoTracking().Where(o => o.CustomerId == actor.UserId);
+        if (status != null)
+        {
+            Require(Enum.IsDefined(status.Value), "Invalid order status.", 400);
+            var now = clock.GetUtcNow();
+            q = status == InstantOrderStatus.Expired
+                ? q.Where(o => o.Status == InstantOrderStatus.Expired || o.Status == InstantOrderStatus.PendingPayment && o.ExpiresAtUtc <= now)
+                : status == InstantOrderStatus.PendingPayment
+                    ? q.Where(o => o.Status == InstantOrderStatus.PendingPayment && o.ExpiresAtUtc > now)
+                    : q.Where(o => o.Status == status);
+        }
         var items = await q.OrderByDescending(o => o.CreatedAt).ThenBy(o => o.Id).Skip(page.Offset).Take(page.PageSize).ToListAsync(ct);
-        return new(items.Select(InstantDto).ToArray(), page.Page, page.PageSize, await q.CountAsync(ct));
+        return new(await InstantDisplays(items, ct), page.Page, page.PageSize, await q.CountAsync(ct));
     }
 
     public async Task<InstantOrderResponse> CancelInstantOrder(Actor actor, Guid id, CancellationToken ct)
@@ -76,6 +113,8 @@ public sealed partial class Marketplace : IInstantOrders
         var sellerId = await db.InstantOrders.Where(o => o.Id == id && o.CustomerId == actor.UserId).Select(o => (Guid?)o.SellerId).SingleOrDefaultAsync(ct) ?? throw Missing();
         await LockSeller(sellerId, ct);
         var order = await db.InstantOrders.SingleAsync(o => o.Id == id && o.CustomerId == actor.UserId, ct);
+        await db.Entry(order).ReloadAsync(ct);
+        Require(order.PaidAtUtc == null, "Paid order cancellation requires support review.");
         if (order.Status == InstantOrderStatus.PendingPayment)
         {
             var now = clock.GetUtcNow();
@@ -83,6 +122,7 @@ public sealed partial class Marketplace : IInstantOrders
             if (order.Status == InstantOrderStatus.Cancelled) order.CancelledAtUtc = now;
             order.UpdatedAt = now;
             Audit(actor, "InstantOrderHoldReleased", order);
+            if (order.Status == InstantOrderStatus.Cancelled) Notify(order.CustomerId, NotificationType.InstantOrderCancelled, order.Id);
             await db.SaveChangesAsync(ct);
         }
         else Require(order.Status is InstantOrderStatus.Cancelled or InstantOrderStatus.Expired, "Order cannot be cancelled through this endpoint.");

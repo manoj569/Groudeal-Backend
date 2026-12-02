@@ -30,6 +30,10 @@ public static class OperationsEndpoints
         customer.MapGet("/pickups/{id:guid}", (Guid id, HttpContext c, IOperations s, CancellationToken ct) => s.CustomerPickup(Actor(c), id, ct));
         customer.MapPost("/pickups/{id:guid}/code", (Guid id, HttpContext c, IOperations s, CancellationToken ct) => s.IssuePickupCode(Actor(c), id, ct)).RequireRateLimiting("pickup");
         var notifications = app.MapGroup("/api/v1/me/notifications").RequireAuthorization().WithTags("Notifications");
+        notifications.RequireRateLimiting("customer-auth");
+        notifications.AddEndpointFilter(async (context, next) => { context.HttpContext.Response.Headers.CacheControl = "no-store"; return await next(context); });
+        notifications.MapGet("/unread-count", async (HttpContext c, Marketplace s, CancellationToken ct) => Results.Ok(new { count = await s.UnreadNotificationCount(Actor(c), ct) }));
+        notifications.MapPost("/read-all", async (HttpContext c, Marketplace s, CancellationToken ct) => Results.Ok(new { updated = await s.ReadAllNotifications(Actor(c), ct) }));
         notifications.MapGet("/", (int? page, int? pageSize, bool? unreadOnly, HttpContext c, IOperations s, CancellationToken ct) => s.Notifications(Actor(c), Page(page, pageSize), unreadOnly ?? false, ct));
         notifications.MapPost("/{id:guid}/read", async (Guid id, HttpContext c, IOperations s, CancellationToken ct) => { await s.ReadNotification(Actor(c), id, ct); return Results.NoContent(); });
         app.MapGet("/api/v1/admin/operations/health", (HttpContext c, IOperations s, CancellationToken ct) => s.OperationsHealth(Actor(c), ct)).RequireAuthorization("Admin").RequireRateLimiting("admin");

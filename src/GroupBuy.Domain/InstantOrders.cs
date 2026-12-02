@@ -42,4 +42,12 @@ public sealed class InstantOrder : TrackedEntity
     public DateTimeOffset? CancelledAtUtc { get; set; }
 
     public DateTimeOffset? CompletedAtUtc { get; set; }
+    public DateTimeOffset? ReadyAtUtc { get; set; }
+    public string? PickupTokenHash { get; set; }
+    public string? PickupCodeHash { get; set; }
+    public int PickupCodeVersion { get; set; }
+    public DateTimeOffset? PickupIssuedAtUtc { get; set; }
+    public DateTimeOffset? PickupExpiresAtUtc { get; set; }
+    public int PickupFailedAttempts { get; set; }
+    public DateTimeOffset? PickupLockedUntilUtc { get; set; }
 }

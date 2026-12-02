@@ -36,12 +36,30 @@ public static class InstantOrderEndpoints
                 "/api/v1/me/instant-orders")
             .RequireAuthorization("Customer")
             .RequireRateLimiting("customer-auth");
+        orders.AddEndpointFilter(async (context, next) =>
+        {
+            context.HttpContext.Response.Headers.CacheControl = "no-store";
+            context.HttpContext.Response.Headers.Pragma = "no-cache";
+            return await next(context);
+        });
+        orders.MapPost("/{id:guid}/pickup-pass", (Guid id, HttpContext c, Marketplace s, CancellationToken ct) =>
+            s.IssueInstantPickupPass(Actor(c), id, ct)).RequireRateLimiting("pickup");
+        orders.MapGet("/{id:guid}/refunds", (Guid id, HttpContext c, Marketplace s, CancellationToken ct) =>
+            s.InstantRefunds(Actor(c), id, ct));
+        var sellerPickup = app.MapGroup("/api/v1/seller/instant-orders").RequireAuthorization("Seller").RequireRateLimiting("pickup");
+        sellerPickup.MapGet("", (int? page, int? pageSize, HttpContext c, Marketplace s, CancellationToken ct) =>
+            s.SellerInstantOrders(Actor(c), new(page ?? 1, pageSize ?? 20), ct));
+        sellerPickup.MapPost("/{id:guid}/ready", (Guid id, HttpContext c, Marketplace s, CancellationToken ct) =>
+            s.ReadyInstantPickup(Actor(c), id, ct));
+        sellerPickup.MapPost("/{id:guid}/redeem", (Guid id, SecretRequest r, HttpContext c, Marketplace s, CancellationToken ct) =>
+            s.RedeemInstantPickup(Actor(c), id, r, ct));
 
         orders.MapGet(
             "",
             (
                 int? page,
                 int? pageSize,
+                InstantOrderStatus? status,
                 HttpContext c,
                 Marketplace s,
                 CancellationToken ct
@@ -50,7 +68,7 @@ public static class InstantOrderEndpoints
                 new PageRequest(
                     page ?? 1,
                     pageSize ?? 20),
-                ct));
+                ct, status));
 
         orders.MapGet(
             "/{id:guid}",
@@ -67,8 +85,7 @@ public static class InstantOrderEndpoints
         orders.MapGet("/{id:guid}/payment-status", async (Guid id, HttpContext c, Marketplace s, CancellationToken ct) =>
         {
             c.Response.Headers.CacheControl = "no-store";
-            var order = await s.GetInstantOrder(Actor(c), id, ct);
-            return Results.Ok(new { order.Id, order.Status, order.PaidAtUtc, order.TotalAmount, order.Currency, order.ExpiresAtUtc });
+            return Results.Ok(await s.InstantPayment(Actor(c), id, ct));
         });
 
         orders.MapPost(

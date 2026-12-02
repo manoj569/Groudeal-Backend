@@ -221,7 +221,8 @@ public partial class BackendTests
     [Fact]
     public async Task Worker_isolates_poison_campaign_persists_backoff_and_recovers_in_new_scope()
     {
-        var x = await Setup(2); using var f = x.Factory; using var admin = x.Admin; using var seller = x.Seller; using var customer = x.Customer;
+        await using var isolated = await fixture.CreateScenarioAsync();
+        var x = await new BackendTests(isolated).Setup(2, disableWorker: false); using var f = x.Factory; using var admin = x.Admin; using var seller = x.Seller; using var customer = x.Customer;
         await Read<ReservationResponse>(await customer.PostAsJsonAsync($"/api/v1/group-buys/{x.Campaign}/reservations", new ReservationRequest(2, "worker-retry-key")));
         await SetDeadline(f, x.Campaign, true);
         await using (var scope = f.Services.CreateAsyncScope())
@@ -246,7 +247,7 @@ public partial class BackendTests
             await db.Database.ExecuteSqlRawAsync("DROP TRIGGER audit_test_failure ON audit_logs; DROP FUNCTION audit_test_failure();");
             await db.Campaigns.Where(c => c.Id == x.Campaign).ExecuteUpdateAsync(s => s.SetProperty(c => c.WorkerRetryAtUtc, DateTimeOffset.UtcNow.AddMinutes(-1)));
         }
-        using var restarted = new ApiFactory(fixture.Connection); using var restartedClient = restarted.CreateClient();
+        using var restarted = new ApiFactory(isolated.Connection, disableWorker: false); using var restartedClient = restarted.CreateClient();
         await Tick(restarted); await Tick(restarted);
         var recovered = await StoredCampaign(restarted, x.Campaign); Assert.Equal(CampaignStatus.Failed, recovered.Status); Assert.Equal(0, recovered.WorkerFailureCount); Assert.Null(recovered.WorkerRetryAtUtc);
         await using var verify = f.Services.CreateAsyncScope(); Assert.Equal(1, await verify.ServiceProvider.GetRequiredService<MarketplaceDb>().AuditLogs.CountAsync(a => a.EntityId == x.Campaign && a.Action == "ConfirmationExpired"));

@@ -75,7 +75,7 @@ public partial class BackendTests
         var untilDue = expiry.AddSeconds(2) - DateTimeOffset.UtcNow;
         if (untilDue > TimeSpan.Zero) await Task.Delay(untilDue);
 
-        using var restartedFactory = new ApiFactory(fixture.Connection);
+        using var restartedFactory = new ApiFactory(fixture.Connection, disableWorker: false);
         using var client = restartedFactory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
         var workerHealth = restartedFactory.Services.GetRequiredService<WorkerHealthState>();

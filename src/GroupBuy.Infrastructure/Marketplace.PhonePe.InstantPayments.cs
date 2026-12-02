@@ -115,6 +115,7 @@ public sealed partial class Marketplace
                             null,
                             "InstantPaymentFailed",
                             order);
+                        Notify(order.CustomerId, NotificationType.InstantPaymentFailed, order.Id);
                     }
 
                     return;
@@ -203,6 +204,7 @@ public sealed partial class Marketplace
                         null,
                         "InstantPaymentCaptured",
                         order);
+                    Notify(order.CustomerId, NotificationType.InstantPaymentCaptured, order.Id);
                 }
                 else
                 {

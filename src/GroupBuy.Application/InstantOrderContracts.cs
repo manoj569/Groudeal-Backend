@@ -23,7 +23,25 @@ public sealed record InstantOrderResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset ExpiresAtUtc,
     DateTimeOffset? PaidAtUtc
-);
+)
+{
+    public InstantOrderDisplay? Display { get; init; }
+    public DateTimeOffset? ReadyAtUtc { get; init; }
+    public DateTimeOffset? CompletedAtUtc { get; init; }
+    public DateTimeOffset? CancelledAtUtc { get; init; }
+    public bool CanCancel { get; init; }
+    public bool CanRequestPickupPass { get; init; }
+    public DateTimeOffset? PassRequestAvailableAtUtc { get; init; }
+    public string FulfillmentMethod => "SellerPickup";
+}
+
+public record InstantOrderDisplay(string ProductName, string VariantName, UnitOfMeasure Unit,
+    decimal UnitQuantity, string SellerName, PickupResponse PickupLocation);
+public record InstantPaymentStatus(Guid Id, InstantOrderStatus Status, DateTimeOffset? PaidAtUtc,
+    decimal TotalAmount, string Currency, DateTimeOffset ExpiresAtUtc, string? Provider,
+    string? TransactionReference, PhonePeCheckoutState? CheckoutState, bool CanRetry);
+public record InstantRefundResponse(Guid Id, long AmountMinor, PhonePeRefundLinkStatus Status,
+    DateTimeOffset CreatedAtUtc, DateTimeOffset? CompletedAtUtc);
 
 public interface IInstantOrders
 {
@@ -42,7 +60,8 @@ public interface IInstantOrders
     Task<PageResponse<InstantOrderResponse>> MyInstantOrders(
         Actor actor,
         PageRequest page,
-        CancellationToken ct
+        CancellationToken ct,
+        InstantOrderStatus? status = null
     );
 
     Task<InstantOrderResponse> CancelInstantOrder(

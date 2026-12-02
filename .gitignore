@@ -18,3 +18,8 @@ deployment/runtime/
 secrets/
 **/secrets/
 appsettings.Production.json
+
+# Generated process logs and disposable PostgreSQL data
+*.log
+**/logs/
+**/pgdata/
