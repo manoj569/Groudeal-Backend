@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace GroupBuy.Infrastructure;
-public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAccount> users, TimeProvider clock, IConfiguration config, IServiceScopeFactory scopes, ILogger<Marketplace> logger, WorkerHealthState workerHealth, OperationalMetrics metrics, IPaymentGateway gateway, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection) : IMarketplace, ICampaignExpiryProcessor, IOperations, IAdministration
+public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAccount> users, TimeProvider clock, IConfiguration config, IServiceScopeFactory scopes, ILogger<Marketplace> logger, WorkerHealthState workerHealth, OperationalMetrics metrics, IPaymentGateway gateway, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection, DiscoveryAreas commercialAreas) : IMarketplace, ICampaignExpiryProcessor, IOperations, IAdministration
 {
     private static BusinessException Missing() => new(404, "not_found", "Resource not found.");
     private static void Require(bool condition, string message, int status = 409) { if (!condition) throw new BusinessException(status, "rule_violation", message); }
@@ -16,7 +16,8 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
     private static void Page(PageRequest p) => Validate.With(p, new PageValidator());
     private void Audit(Actor? actor, string action, Entity entity, string? reason = null) => db.AuditLogs.Add(new AuditLog { ActorUserId = actor?.UserId, Action = action, EntityType = entity.GetType().Name, EntityId = entity.Id, CorrelationId = actor?.CorrelationId ?? "expiry-worker", SafeMetadataJson = reason is null ? "{}" : JsonSerializer.Serialize(new { reason }) });
     private async Task<Seller> OwnedSeller(Actor actor, CancellationToken ct) => await db.Sellers.SingleOrDefaultAsync(x => x.OwnerUserId == actor.UserId, ct) ?? throw Missing();
-    private static bool Eligible(Seller s) => s.TradeType == SellerTradeType.Retailer && s.Status == ResourceStatus.Active && s.VerificationStatus == VerificationStatus.Approved;
+    private static bool OperationalSeller(Seller s)=>s.Status==ResourceStatus.Active && s.VerificationStatus==VerificationStatus.Approved;
+    private bool Eligible(Seller s) => (db.SellerMvpMode || s.TradeType == SellerTradeType.Retailer) && OperationalSeller(s);
     private async Task<GroupBuyCampaign> LockCampaign(Guid id, CancellationToken ct)
     {
         var campaign = await db.Campaigns.FromSqlInterpolated($"SELECT *, xmin FROM group_buy_campaigns WHERE \"Id\" = {id} FOR UPDATE").SingleOrDefaultAsync(ct) ?? throw Missing();
@@ -37,14 +38,24 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
     private async Task<SellerReviewResponse> ReviewDto(Seller s, CancellationToken ct) => new(s.Id, s.OwnerUserId, s.BusinessName, s.ContactEmail, s.ContactPhone, s.FssaiRegistrationNumber, s.VerificationStatus, (await db.Locations.Where(x => x.SellerId == s.Id).ToListAsync(ct)).Select(Pickup).ToArray(), s.TradeType);
     private static CampaignResponse CampaignDto(GroupBuyCampaign c) => new(c.Id, c.SellerId, c.ProductVariantId, c.SellerLocationId, c.Title, c.Description, c.ReferenceUnitPrice, c.GroupUnitPrice, c.TargetQuantity, c.ReservedQuantity, c.Progress, c.MinimumReservationQuantity, c.MaximumReservationQuantity, c.StartsAtUtc, c.ExpiresAtUtc, c.Status, c.UsesTierPricing);
     private static ReservationResponse ReservationDto(GroupBuyReservation r, GroupBuyCampaign c) => new(r.Id, r.CampaignId, r.Quantity, r.UnitPriceSnapshot, r.TotalPriceSnapshot, r.Status, r.CreatedAt, c.Progress, c.UsesTierPricing);
-    private async Task<ProductResponse> ProductDto(Product p, CancellationToken ct)
+    private async Task<ProductResponse> ProductDto(Product p, CancellationToken ct,bool publicView=false)
     {
         var gallery=await ProductGallery(p.Id,ct);
+        var variants=db.Variants.AsNoTracking().Where(x=>x.ProductId==p.Id && x.IsActive);
+        if(publicView && db.SellerMvpMode){var now=clock.GetUtcNow();variants=variants.Where(v=>db.SellerVariantPolicies.Any(p=>p.VariantId==v.Id && p.Publication==SellerProductPublication.Published && (p.ExpiresAtUtc==null || p.ExpiresAtUtc>now)));}
         return new(p.Id,p.SellerId,p.CategoryId,p.Name,p.Slug,p.Description,p.ProductType,
-            (await db.Variants.AsNoTracking().Where(x=>x.ProductId==p.Id && x.IsActive).ToListAsync(ct)).Select(v=>new VariantResponse(v.Id,v.SKU,v.VariantName,v.UnitOfMeasure,v.UnitQuantity,v.AttributesJson)).ToArray(),gallery.FirstOrDefault()?.Url,gallery);
+            (await variants.ToListAsync(ct)).Select(v=>new VariantResponse(v.Id,v.SKU,v.VariantName,v.UnitOfMeasure,v.UnitQuantity,v.AttributesJson)).ToArray(),gallery.FirstOrDefault()?.Url,gallery);
     }
     private IQueryable<Product> PublicProducts => PublicCatalog.Products(db);
-    private IQueryable<GroupBuyCampaign> PublicCampaigns => db.Campaigns.Where(c => c.Status != CampaignStatus.Draft && c.Status != CampaignStatus.PendingApproval && db.Sellers.Any(s => s.Id == c.SellerId && s.Status == ResourceStatus.Active && s.VerificationStatus == VerificationStatus.Approved) && db.Variants.Any(v => v.Id == c.ProductVariantId && v.IsActive && PublicProducts.Any(p => p.Id == v.ProductId)));
+    private IQueryable<GroupBuyCampaign> PublicCampaigns
+    {
+        get
+        {
+            var rows=db.Campaigns.Where(c=>c.Status!=CampaignStatus.Draft && c.Status!=CampaignStatus.PendingApproval && db.Sellers.Any(s=>s.Id==c.SellerId && s.Status==ResourceStatus.Active && s.VerificationStatus==VerificationStatus.Approved) && db.Variants.Any(v=>v.Id==c.ProductVariantId && v.IsActive && PublicProducts.Any(p=>p.Id==v.ProductId)));
+            if(db.SellerMvpMode){var now=clock.GetUtcNow();rows=rows.Where(c=>SellerMvpVisibility.AcquirableSellers(db).Any(s=>s.Id==c.SellerId) && db.SellerVariantPolicies.Any(v=>v.VariantId==c.ProductVariantId && v.Publication==SellerProductPublication.Published && (v.ExpiresAtUtc==null || v.ExpiresAtUtc>now)) && (c.SellerMvpFixedPrice || db.SellerFeatures.Any(f=>f.Key=="AdvancedTiers" && f.Enabled)));}
+            return rows;
+        }
+    }
     public async Task<PageResponse<CategoryResponse>> Categories(PageRequest page, CancellationToken ct)
     {
         Page(page); var q = db.Categories.AsNoTracking().Where(x => x.IsActive && (x.ParentCategoryId==null || db.Categories.Any(p=>p.Id==x.ParentCategoryId && p.IsActive))); var total = await q.CountAsync(ct);
@@ -64,6 +75,7 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
     public async Task<SellerResponse> Seller(Guid id, CancellationToken ct) => await SellerDto(await PublicCatalog.Sellers(db).AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing(), ct);
     public async Task<SellerResponse> SaveSeller(Actor actor, SellerRequest request, bool create, CancellationToken ct)
     {
+        CC(!db.SellerMvpMode || create,"seller_mvp_profile_contract","Use the versioned Seller MVP shop/contact/location endpoints to preserve existing fulfillment commitments.",409);
         Validate.With(request, new SellerValidator());
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var seller = await db.Sellers.SingleOrDefaultAsync(x => x.OwnerUserId == actor.UserId, ct);
@@ -86,11 +98,11 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
     }
     public async Task<PageResponse<ProductResponse>> Products(PageRequest page, CancellationToken ct)
     {
-        Page(page); var q = PublicProducts.AsNoTracking(); var total = await q.CountAsync(ct);
+        Page(page); var q = SellerMvpVisibility.AcquirableProducts(db).AsNoTracking(); var total = await q.CountAsync(ct);
         var rows=await q.OrderBy(x=>x.Id).Skip(page.Offset).Take(page.PageSize).ToListAsync(ct);
         return new(await ProductCards(rows,ct), page.Page, page.PageSize, total);
     }
-    public async Task<ProductResponse> Product(Guid id, CancellationToken ct) => await ProductDto(await PublicProducts.SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing(), ct);
+    public async Task<ProductResponse> Product(Guid id, CancellationToken ct) => await ProductDto(await SellerMvpVisibility.AcquirableProducts(db).SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw Missing(), ct,true);
     public async Task<ProductResponse> SaveProduct(Actor actor, Guid? id, ProductRequest request, CancellationToken ct)
     {
         Validate.With(request, new ProductValidator());
@@ -148,6 +160,7 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
         var c = await LockCampaign(id, ct); Require(c.SellerId == seller.Id, "Resource not found.", 404); Require(Eligible(seller), "Approved seller required.", 403); Require(c.ExpiresAtUtc > clock.GetUtcNow(), "Campaign deadline passed.");
         if (c.Status == CampaignStatus.PendingApproval) { await tx.CommitAsync(ct); return CampaignDto(c); }
         Require(c.Status == CampaignStatus.Draft, "Only drafts can be submitted.");
+        await MvpNewSales(seller,"AdvancedTiers",ct);
         Require((!config.GetValue("Pilot:Enabled", false) && await PhysicalVariant(c.ProductVariantId, ct)) || c.UsesTierPricing, "Pilot campaigns require tiers and paid checkout.");
         await CheckOperationalResources(seller, c, ct);
         Require(!await PhysicalVariant(c.ProductVariantId, ct) || await FreeInventory(c.ProductVariantId, ct) >= c.TargetQuantity, "Insufficient uncommitted inventory.");
@@ -178,6 +191,7 @@ public sealed partial class Marketplace(MarketplaceDb db, UserManager<IdentityAc
         var existing = await db.Reservations.SingleOrDefaultAsync(x => x.CampaignId == id && x.CustomerUserId == actor.UserId && x.IdempotencyKey == request.IdempotencyKey, ct);
         if (existing is not null) { Require(existing.Quantity == request.Quantity, "Idempotency key was used with another quantity."); await tx.CommitAsync(ct); return ReservationDto(existing, c); }
         Require(Eligible(seller), "Seller is unavailable.");
+        await MvpNewSales(seller,"Groups",ct);await MvpQuantity(c.ProductVariantId,request.Quantity,ct);
         await CheckOperationalResources(seller, c, ct);
         Require(c.CommittedQuantity >= c.ReservedQuantity + request.Quantity && await FreeInventory(c.ProductVariantId, ct) >= 0 && await db.Inventories.AnyAsync(i => i.ProductVariantId == c.ProductVariantId, ct), "Seller must declare inventory covering this campaign.");
         var variant = await db.Variants.SingleAsync(x => x.Id == c.ProductVariantId, ct);

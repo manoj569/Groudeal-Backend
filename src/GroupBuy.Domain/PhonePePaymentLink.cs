@@ -2,6 +2,7 @@ namespace GroupBuy.Domain;
 
 public sealed class PhonePePaymentLink
 {
+    public Guid? SellerActivationId { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public Guid? PaymentOrderId { get; set; }

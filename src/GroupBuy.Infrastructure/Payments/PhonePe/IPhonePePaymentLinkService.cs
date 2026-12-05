@@ -4,6 +4,8 @@ namespace GroupBuy.Infrastructure.Payments.PhonePe;
 
 public interface IPhonePePaymentLinkService
 {
+    Task<PhonePePaymentLink> CreateForSellerActivationAsync(Guid id,CancellationToken cancellationToken=default)
+        => throw new NotSupportedException("Seller activation mapping is not supported by this adapter.");
     Task<PhonePePaymentLink> CreateForInstantOrderAsync(
         Guid instantOrderId,
         CancellationToken cancellationToken = default);

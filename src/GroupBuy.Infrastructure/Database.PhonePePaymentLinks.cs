@@ -20,10 +20,11 @@ public sealed partial class MarketplaceDb
                     """
                     (
                         ("PaymentOrderId" IS NOT NULL AND
-                         "InstantOrderId" IS NULL)
+                         "InstantOrderId" IS NULL AND "SellerActivationId" IS NULL)
                         OR
                         ("PaymentOrderId" IS NULL AND
-                         "InstantOrderId" IS NOT NULL)
+                         "InstantOrderId" IS NOT NULL AND "SellerActivationId" IS NULL)
+                        OR ("PaymentOrderId" IS NULL AND "InstantOrderId" IS NULL AND "SellerActivationId" IS NOT NULL)
                     )
                     """);
 

@@ -24,7 +24,7 @@ public static class CampaignRules
             throw new BusinessException(409, "campaign_closed", "Campaign is not accepting reservations.");
         if (quantity <= 0 || quantity < campaign.MinimumReservationQuantity || quantity > campaign.MaximumReservationQuantity || decimal.Round(quantity, 3) != quantity)
             throw new BusinessException(400, "invalid_quantity", "Quantity is outside campaign limits or precision.");
-        if (unit is UnitOfMeasure.Piece or UnitOfMeasure.Pack && quantity != decimal.Truncate(quantity))
+        if (unit is UnitOfMeasure.Piece or UnitOfMeasure.Pack or UnitOfMeasure.Box or UnitOfMeasure.Dozen && quantity != decimal.Truncate(quantity))
             throw new BusinessException(400, "invalid_unit", "Piece and pack quantities must be whole numbers.");
         if (campaign.ReservedQuantity + quantity > campaign.TargetQuantity)
             throw new BusinessException(409, "capacity_exceeded", "Insufficient campaign capacity.");

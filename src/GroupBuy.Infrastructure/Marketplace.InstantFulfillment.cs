@@ -12,8 +12,8 @@ public sealed partial class Marketplace
     {
         Page(page);
         var seller = await OwnedSeller(actor, ct);
-        Require(Eligible(seller), "Approved seller required.", 403);
-        var query = db.InstantOrders.AsNoTracking().Where(o => o.SellerId == seller.Id);
+        Require(OperationalSeller(seller), "Approved seller required.", 403);
+        var query = db.InstantOrders.AsNoTracking().Where(o => o.SellerId == seller.Id && o.SourceKind == DirectOrderSource.InstantBuy);
         var orders = await query.OrderByDescending(o => o.CreatedAt).ThenBy(o => o.Id).Skip(page.Offset).Take(page.PageSize).ToListAsync(ct);
         return new(await InstantDisplays(orders, ct), page.Page, page.PageSize, await query.CountAsync(ct));
     }
@@ -25,7 +25,7 @@ public sealed partial class Marketplace
         var seller = await LockSeller(sellerId, ct);
         var order = await db.InstantOrders.SingleAsync(o => o.Id == id, ct);
         await db.Entry(order).ReloadAsync(ct);
-        Require(Eligible(seller) && await db.UsersProfile.AnyAsync(u => u.Id == seller.OwnerUserId && u.Status == AccountStatus.Active, ct), "Seller unavailable.");
+        Require(OperationalSeller(seller) && await db.UsersProfile.AnyAsync(u => u.Id == seller.OwnerUserId && u.Status == AccountStatus.Active, ct), "Seller unavailable.");
         Require(await db.UsersProfile.AnyAsync(u => u.Id == order.CustomerId && u.Status == AccountStatus.Active, ct), "Customer unavailable.");
         Require(order.PaidAtUtc != null && order.Status is InstantOrderStatus.Paid or InstantOrderStatus.ReadyForPickup,
             "Order is not eligible for pickup.");
@@ -103,6 +103,7 @@ public sealed partial class Marketplace
         await db.Entry(stock).ReloadAsync(ct);
         Require(stock.AvailableQuantity >= o.Quantity, "Inventory is unavailable.");
         stock.AvailableQuantity -= o.Quantity;
+        await MvpInventoryContext(actor,"InstantFulfillment",o.Id,ct);
         stock.Version++;
         stock.UpdatedAt = now;
         o.Status = InstantOrderStatus.Completed;

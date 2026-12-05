@@ -28,6 +28,8 @@ public sealed class CustomerAddress : TrackedEntity
 
 public sealed class SupportTicket : TrackedEntity
 {
+    public Guid? OrderId { get; set; }
+    public string? OrderSource { get; set; }
     public Guid CustomerId { get; set; }
     public string Category { get; set; } = "";
     public string Subject { get; set; } = "";

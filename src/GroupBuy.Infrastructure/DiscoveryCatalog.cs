@@ -44,8 +44,10 @@ public sealed partial class DiscoveryQueries
     {
         var now=clock.GetUtcNow();var codes=areas.PostalCodes(location);
         var checkout=config.GetValue<bool>("Commerce:InstantCheckoutEnabled") && !VerificationOnly;
+        var variants=db.Variants.AsNoTracking();
+        if(db.SellerMvpMode)variants=variants.Where(v=>db.SellerVariantPolicies.Any(p=>p.VariantId==v.Id && p.Publication==SellerProductPublication.Published && (p.ExpiresAtUtc==null || p.ExpiresAtUtc>now)));
         return from p in Products(location,filter.CategoryId)
-               join v in db.Variants.AsNoTracking() on p.Id equals v.ProductId
+               join v in variants on p.Id equals v.ProductId
                join s in db.Sellers.AsNoTracking() on p.SellerId equals s.Id
                join stock in InventoryAvailability.Rows(db,now) on v.Id equals stock.VariantId
                where p.ProductType==ProductType.Physical && v.IsActive && v.SellerId==s.Id && v.InstantUnitPrice>0 &&

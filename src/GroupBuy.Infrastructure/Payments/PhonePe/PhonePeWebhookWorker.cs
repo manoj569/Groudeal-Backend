@@ -132,7 +132,11 @@ public sealed class PhonePeWebhookWorker(
                             verification.MerchantReferenceId,
                             verification.ProviderReferenceId, stoppingToken);
 
-                    if (link.PaymentOrderId.HasValue &&
+                    if(link.SellerActivationId.HasValue && !link.PaymentOrderId.HasValue && !link.InstantOrderId.HasValue)
+                    {
+                        completed=await marketplace.ReconcilePhonePeSellerActivation(verification,reconciliation,paymentLinks,stoppingToken);
+                    }
+                    else if (link.PaymentOrderId.HasValue &&
                         !link.InstantOrderId.HasValue)
                     {
                         completed =

@@ -50,7 +50,7 @@ public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration co
     internal IQueryable<Product> Products(DiscoveryLocation location, Guid? category)
     {
         var codes = areas.PostalCodes(location);
-        return PublicCatalog.Products(db).AsNoTracking().Where(p => location.Supported
+        return SellerMvpVisibility.AcquirableProducts(db).AsNoTracking().Where(p => location.Supported
             && db.Sellers.Any(s => s.Id == p.SellerId && db.UsersProfile.Any(u => u.Id == s.OwnerUserId && u.Status == AccountStatus.Active))
             && db.Categories.Any(c => c.Id == p.CategoryId && (c.ParentCategoryId == null || db.Categories.Any(parent => parent.Id == c.ParentCategoryId && parent.IsActive)))
             && db.Variants.Any(v => v.ProductId == p.Id && v.IsActive)
@@ -65,8 +65,9 @@ public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration co
         var paymentAvailable = config.GetValue<bool>("PhonePe:GroupCheckoutEnabled")
             ? config.GetValue<bool>("PhonePe:Enabled") && config.GetValue<bool>("PhonePe:CheckoutEnabled") : gateway.Available;
         var enabled = config.GetValue("Pilot:Enabled", false) && paymentAvailable;
-        var orders = db.PaymentOrders.AsNoTracking();
-        return from c in db.Campaigns.AsNoTracking()
+        var orders = db.PaymentOrders.AsNoTracking();var campaigns=db.Campaigns.AsNoTracking();
+        if(db.SellerMvpMode)campaigns=campaigns.Where(c=>!db.SellerFeatures.Any(f=>f.Key=="Groups" && !f.Enabled) && (c.SellerMvpFixedPrice || db.SellerFeatures.Any(f=>f.Key=="AdvancedTiers" && f.Enabled)) && db.SellerVariantPolicies.Any(p=>p.VariantId==c.ProductVariantId && p.Publication==SellerProductPublication.Published && (p.ExpiresAtUtc==null || p.ExpiresAtUtc>now)));
+        return from c in campaigns
                join v in db.Variants.AsNoTracking() on c.ProductVariantId equals v.Id
                join p in products on v.ProductId equals p.Id
                join s in db.Sellers.AsNoTracking() on c.SellerId equals s.Id
@@ -76,10 +77,9 @@ public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration co
                    && db.Locations.Any(l => l.Id == c.SellerLocationId && l.SellerId == s.Id && l.IsActive && l.IsPickupEnabled && codes.Contains(l.PostalCode))
                    && db.PriceTiers.Any(t => t.CampaignId == c.Id)
                    && (p.ProductType != ProductType.Physical || db.Inventories.Any(i => i.ProductVariantId == v.Id && i.SellerId == s.Id && i.AvailableQuantity >= c.CommittedQuantity))
-                   && c.ReservedQuantity + (orders.Where(o => o.CampaignId == c.Id && o.ExpiresAtUtc > now
+                   && (c.SellerMvpFixedPrice ? c.Status==CampaignStatus.Open && InventoryAvailability.Rows(db,now).Any(a=>a.VariantId==v.Id && a.Quantity>=c.MinimumReservationQuantity) : c.ReservedQuantity + (orders.Where(o => o.CampaignId == c.Id && o.ExpiresAtUtc > now
                        && (o.State == PaymentState.Creating || o.State == PaymentState.Pending || o.State == PaymentState.Authorized)).Sum(o => (decimal?)o.Quantity) ?? 0)
-                       + c.MinimumReservationQuantity <= c.TargetQuantity
-                   && c.CommittedQuantity >= c.TargetQuantity
+                       + c.MinimumReservationQuantity <= c.TargetQuantity && c.CommittedQuantity >= c.TargetQuantity)
                    && (query == null || c.Title.ToLower().Contains(query) || p.Name.ToLower().Contains(query))
                select new DealRow
                {
@@ -89,7 +89,7 @@ public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration co
                    CategoryId = p.CategoryId,
                    SellerId = s.Id, VariantId=v.Id, VariantName=v.VariantName, Unit=v.UnitOfMeasure, UnitQuantity=v.UnitQuantity,
                    Reserved=c.ReservedQuantity, Committed=c.CommittedQuantity, Starts=c.StartsAtUtc,
-                   Available=c.TargetQuantity-c.ReservedQuantity-(orders.Where(o=>o.CampaignId==c.Id && o.ExpiresAtUtc>now &&
+                   Available=c.SellerMvpFixedPrice?InventoryAvailability.Rows(db,now).Where(a=>a.VariantId==v.Id).Select(a=>a.Quantity).First():c.TargetQuantity-c.ReservedQuantity-(orders.Where(o=>o.CampaignId==c.Id && o.ExpiresAtUtc>now &&
                        (o.State==PaymentState.Creating || o.State==PaymentState.Pending || o.State==PaymentState.Authorized)).Sum(o=>(decimal?)o.Quantity) ?? 0),
                    Title = c.Title,
                    ProductName = p.Name,
@@ -98,7 +98,8 @@ public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration co
                    PaidQuantity = orders.Where(o => o.CampaignId == c.Id && o.State == PaymentState.Captured && o.CapturedAtUtc != null
                        && o.RefundedMinor == 0 && o.FinalAmountMinor == null
                        && !db.PaymentRefunds.Any(r => r.PaymentOrderId == o.Id)
-                       && db.UsersProfile.Any(u => u.Id == o.CustomerId && u.Status == AccountStatus.Active)
+                       && ((o.CustomerId == null && c.SellerMvpFixedPrice)
+                           || db.UsersProfile.Any(u => u.Id == o.CustomerId && u.Status == AccountStatus.Active))
                        && db.Reservations.Any(r => r.Id == o.ReservationId && r.CampaignId == c.Id && r.CustomerUserId == o.CustomerId
                            && r.Status == ReservationStatus.Active && r.Quantity == o.Quantity)).Sum(o => (decimal?)o.Quantity) ?? 0,
                    Target = c.TargetQuantity,
@@ -148,12 +149,14 @@ public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration co
                              Customers = interests.Where(i => i.DemandId == d.Id).Select(i => i.CustomerId).Distinct().Count(),
                              Updated = interests.Where(i => i.DemandId == d.Id).Max(i => i.UpdatedAt)
                          };
-        return productDemand.Concat(freeDemand);
+        var result=productDemand.Concat(freeDemand);
+        return db.SellerMvpMode?result.Where(_=>db.SellerFeatures.Any(f=>f.Key=="Demand" && f.Enabled)):result;
     }
 
     internal IQueryable<DiscoveryCategory> Categories(DiscoveryLocation location, Guid? parent = null, string? query = null)
     {
-        var products = Products(location, null); var demands = db.DiscoveryDemands;
+        var products = Products(location, null); IQueryable<DiscoveryDemand> demands = db.DiscoveryDemands;
+        if(db.SellerMvpMode)demands=demands.Where(_=>db.SellerFeatures.Any(f=>f.Key=="Demand" && f.Enabled));
         return db.Categories.AsNoTracking().Where(c => c.IsActive && (c.ParentCategoryId == null || db.Categories.Any(p => p.Id == c.ParentCategoryId && p.IsActive))
             && (parent == null || c.ParentCategoryId == parent)
             && (query == null || c.Name.ToLower().Contains(query))
@@ -171,6 +174,7 @@ public sealed partial class DiscoveryQueries(MarketplaceDb db, IConfiguration co
         var tiers = await db.PriceTiers.AsNoTracking().Where(t => ids.Contains(t.CampaignId)).OrderBy(t => t.Quantity).ToListAsync(ct);
         var images = await ProductImages(rows.Select(r=>r.ProductId).Distinct().ToArray(),ct);
         var delivery = config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0 && config.GetValue("Pilot:DeliveryFeeApproved", false);
+        if(db.SellerMvpMode)delivery=false;
         return rows.Select(r =>
         {
             var prices = tiers.Where(t => t.CampaignId == r.Id).ToArray();

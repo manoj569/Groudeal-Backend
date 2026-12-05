@@ -6,7 +6,7 @@ public enum SellerTradeType { Retailer = 0, Wholesaler = 1 }
 public enum VerificationStatus { Pending, Approved, Rejected }
 public enum ResourceStatus { Active, Inactive }
 public enum ProductType { Physical, Service, Membership }
-public enum UnitOfMeasure { Kilogram, Litre, Piece, Pack }
+public enum UnitOfMeasure { Kilogram, Litre, Piece, Pack, Gram, Millilitre, Box, Dozen }
 public enum FulfillmentMode { Pickup }
 public enum CampaignStatus { Draft, PendingApproval, Scheduled, Open, TargetReached, AwaitingSellerConfirmation, Confirmed, FulfillmentInProgress, Completed, Expired, Cancelled, Failed, MinimumReached, Finalizing, Successful, Preparing, ReadyForFulfillment }
 public enum ReservationStatus { Active, Cancelled, Expired, Completed }
@@ -27,6 +27,11 @@ public sealed class User : TrackedEntity
 }
 public sealed class Seller : TrackedEntity
 {
+    public bool CommercialEnabled { get; set; }
+    public long CommercialVersion { get; set; }
+    public Guid? CommercialReviewedByUserId { get; set; }
+    public DateTimeOffset? CommercialReviewedAtUtc { get; set; }
+    public string? CommercialEvidenceReference { get; set; }
     public Guid OwnerUserId { get; set; }
     public string BusinessName { get; set; } = "";
     public SellerType SellerType { get; set; }
@@ -42,6 +47,10 @@ public sealed class Seller : TrackedEntity
 }
 public sealed class SellerLocation : Entity
 {
+    public long CommercialVersion { get; set; }
+    public string? CoordinatesVerificationDigest { get; set; }
+    public DateTimeOffset? CoordinatesVerifiedAtUtc { get; set; }
+    public Guid? CoordinatesReviewedByUserId { get; set; }
     public Guid SellerId { get; set; }
     public string AddressLine1 { get; set; } = "";
     public string? AddressLine2 { get; set; }
@@ -56,6 +65,7 @@ public sealed class SellerLocation : Entity
 }
 public sealed class Category : Entity
 {
+    public long AdminVisibilityVersion { get; set; }
     public Guid? ParentCategoryId { get; set; }
     public string Name { get; set; } = "";
     public string Slug { get; set; } = "";
@@ -66,6 +76,11 @@ public sealed class Category : Entity
 }
 public sealed class Product : TrackedEntity
 {
+    public bool AdminSaleBlocked { get; set; }
+    public long AdminModerationVersion { get; set; }
+    public string? AdminModerationReason { get; set; }
+    public DateTimeOffset? AdminModeratedAtUtc { get; set; }
+    public Guid? AdminModeratedByUserId { get; set; }
     public Guid SellerId { get; set; }
     public Guid CategoryId { get; set; }
     public string Name { get; set; } = "";
@@ -88,6 +103,10 @@ public sealed class ProductVariant : Entity
 }
 public sealed partial class GroupBuyCampaign : TrackedEntity
 {
+    public Guid? SellerMvpOfferId { get; set; }
+    public Guid? CustomerCreatedByUserId { get; set; }
+    public bool SellerMvpFixedPrice { get; set; }
+    public DateTimeOffset? SellerMvpFulfillByUtc { get; set; }
     public Guid SellerId { get; set; }
     public Guid ProductVariantId { get; set; }
     public string Title { get; set; } = "";
@@ -127,7 +146,7 @@ public sealed partial class GroupBuyCampaign : TrackedEntity
 public sealed class GroupBuyReservation : TrackedEntity
 {
     public Guid CampaignId { get; set; }
-    public Guid CustomerUserId { get; set; }
+    public Guid? CustomerUserId { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitPriceSnapshot { get; set; }
     public decimal TotalPriceSnapshot { get; set; }

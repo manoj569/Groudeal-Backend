@@ -13,14 +13,14 @@ public static class CatalogImageEndpoints
             var bytes=await s.Read(id,ct); return bytes==null ? Results.NotFound() : Results.Bytes(bytes,"image/png");
         });
         var seller=app.MapGroup("/api/v1/seller").RequireAuthorization("Seller").RequireRateLimiting("customer-auth");
-        seller.MapPut("/products/{id:guid}/images/{slot:int}",(Guid id,int slot,string? altText,HttpContext c,CatalogImageService s,CancellationToken ct)=>Upload(c,s,"product",id,slot,altText,ct));
+        seller.MapPut("/products/{id:guid}/images/{slot:int}",(Guid id,int slot,string? altText,HttpContext c,CatalogImageService s,CancellationToken ct)=>Upload(c,s,"product",id,slot,altText,ct)).AddEndpointFilter<CatalogUploadRequestLimit>();
         seller.MapDelete("/products/{id:guid}/images/{slot:int}",async(Guid id,int slot,HttpContext c,CatalogImageService s,CancellationToken ct)=>{await s.Change(Actor(c),"product",id,slot,null,null,ct);return Results.NoContent();});
         foreach(var kind in new[]{"logo","banner"}) {
-            seller.MapPut("/profile/"+kind,(string? altText,HttpContext c,CatalogImageService s,CancellationToken ct)=>Upload(c,s,kind,Guid.Empty,0,altText,ct));
+            seller.MapPut("/profile/"+kind,(string? altText,HttpContext c,CatalogImageService s,CancellationToken ct)=>Upload(c,s,kind,Guid.Empty,0,altText,ct)).AddEndpointFilter<CatalogUploadRequestLimit>();
             seller.MapDelete("/profile/"+kind,async(HttpContext c,CatalogImageService s,CancellationToken ct)=>{await s.Change(Actor(c),kind,Guid.Empty,0,null,null,ct);return Results.NoContent();});
         }
         var admin=app.MapGroup("/api/v1/admin/categories").RequireAuthorization("Admin").RequireRateLimiting("admin");
-        admin.MapPut("/{id:guid}/image",(Guid id,string? altText,HttpContext c,CatalogImageService s,CancellationToken ct)=>Upload(c,s,"category",id,0,altText,ct));
+        admin.MapPut("/{id:guid}/image",(Guid id,string? altText,HttpContext c,CatalogImageService s,CancellationToken ct)=>Upload(c,s,"category",id,0,altText,ct)).AddEndpointFilter<CatalogUploadRequestLimit>();
         admin.MapDelete("/{id:guid}/image",async(Guid id,HttpContext c,CatalogImageService s,CancellationToken ct)=>{await s.Change(Actor(c),"category",id,0,null,null,ct);return Results.NoContent();});
     }
     private static Actor Actor(HttpContext c)=>new(Guid.Parse(c.User.FindFirstValue("sub")!),c.User.IsInRole("Admin"),c.TraceIdentifier);

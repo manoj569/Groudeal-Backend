@@ -10,7 +10,7 @@ public sealed class IdentityAccount : IdentityUser<Guid>
     public int TokenVersion { get; set; }
     public DateTimeOffset? MfaEnrollmentAllowedUntilUtc { get; set; }
 }
-public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> options) : IdentityDbContext<IdentityAccount, IdentityRole<Guid>, Guid>(options)
+public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> options, Microsoft.Extensions.Configuration.IConfiguration? sellerConfiguration = null, TimeProvider? sellerClock = null) : IdentityDbContext<IdentityAccount, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<User> UsersProfile => Set<User>();
     public DbSet<Seller> Sellers => Set<Seller>();
@@ -32,6 +32,9 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
         ConfigureDiscovery(b);
         ConfigureCatalogImages(b);
         ConfigureGroupDeals(b);
+        ConfigureCommercial(b);
+        ConfigureSellerMvp(b);
+        ConfigureCustomerMvp(b);
         b.Entity<IdentityAccount>().ToTable("identity_accounts");
         b.Entity<IdentityRole<Guid>>().ToTable("identity_roles");
         b.Entity<IdentityUserRole<Guid>>().ToTable("identity_user_roles");
@@ -74,8 +77,8 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
         b.Entity<GroupBuyCampaign>(e => {
             e.ToTable("group_buy_campaigns", t => {
                 t.HasCheckConstraint("ck_campaign_prices", "\"GroupUnitPrice\" > 0 AND \"ReferenceUnitPrice\" >= \"GroupUnitPrice\"");
-                t.HasCheckConstraint("ck_campaign_capacity", "\"TargetQuantity\" > 0 AND \"ReservedQuantity\" >= 0 AND \"ReservedQuantity\" <= \"TargetQuantity\"");
-                t.HasCheckConstraint("ck_campaign_limits", "\"MinimumReservationQuantity\" > 0 AND \"MaximumReservationQuantity\" >= \"MinimumReservationQuantity\" AND \"MaximumReservationQuantity\" <= \"TargetQuantity\"");
+                t.HasCheckConstraint("ck_campaign_capacity", "\"TargetQuantity\" > 0 AND \"ReservedQuantity\" >= 0 AND (\"ReservedQuantity\" <= \"TargetQuantity\" OR \"SellerMvpFixedPrice\")");
+                t.HasCheckConstraint("ck_campaign_limits", "\"MinimumReservationQuantity\" > 0 AND \"MaximumReservationQuantity\" >= \"MinimumReservationQuantity\" AND (\"MaximumReservationQuantity\" <= \"TargetQuantity\" OR \"SellerMvpFixedPrice\")");
                 t.HasCheckConstraint("ck_campaign_dates", "\"ExpiresAtUtc\" > \"StartsAtUtc\"");
             });
             e.HasOne<Seller>().WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Restrict);
@@ -102,7 +105,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
         });
         b.Entity<PickupRecord>(e => {
             e.ToTable("pickup_records", t => {
-                t.HasCheckConstraint("ck_pickup_status", "\"Status\" BETWEEN 0 AND 4 AND \"PaymentPolicy\" IN (0, 1) AND \"FailedAttempts\" >= 0");
+                t.HasCheckConstraint("ck_pickup_status", "\"Status\" BETWEEN 0 AND 4 AND \"PaymentPolicy\" IN (0, 1, 2) AND \"FailedAttempts\" >= 0");
                 t.HasCheckConstraint("ck_pickup_collected", "(\"Status\" = 2) = (\"CollectedAtUtc\" IS NOT NULL AND \"CollectedByUserId\" IS NOT NULL)");
             });
             e.HasIndex(x => x.ReservationId).IsUnique(); e.HasIndex(x => new { x.CustomerUserId, x.Id });
@@ -120,7 +123,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
         });
         b.Entity<GroupBuyCampaign>(e => {
             e.HasAlternateKey(x => new { x.SellerId, x.Id });
-            e.ToTable("group_buy_campaigns", t => t.HasCheckConstraint("ck_campaign_commitments", "\"CommittedQuantity\" >= 0 AND \"FulfilledQuantity\" >= 0 AND \"CommittedQuantity\" + \"FulfilledQuantity\" <= \"TargetQuantity\" AND \"WorkerFailureCount\" >= 0"));
+            e.ToTable("group_buy_campaigns", t => t.HasCheckConstraint("ck_campaign_commitments", "\"CommittedQuantity\" >= 0 AND \"FulfilledQuantity\" >= 0 AND (\"CommittedQuantity\" + \"FulfilledQuantity\" <= \"TargetQuantity\" OR \"SellerMvpFixedPrice\") AND \"WorkerFailureCount\" >= 0"));
             e.Property(x => x.DecisionReason).HasMaxLength(500); e.Property(x => x.DecisionKey).HasMaxLength(100); e.Property(x => x.WorkerErrorCode).HasMaxLength(100);
             e.HasOne<User>().WithMany().HasForeignKey(x => x.DecisionActorId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.Status, x.ConfirmationDeadlineUtc }); e.HasIndex(x => new { x.Status, x.PickupDeadlineUtc });
@@ -136,6 +139,7 @@ public sealed partial class MarketplaceDb(DbContextOptions<MarketplaceDb> option
             e.HasOne<IdentityAccount>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
         ConfigurePhaseOne(b);
+        ConfigureAdminMvp(b);
         ConfigureCustomerAuthentication(b);
         ConfigureDataProtection(b);
         ConfigureCustomerProfile(b);

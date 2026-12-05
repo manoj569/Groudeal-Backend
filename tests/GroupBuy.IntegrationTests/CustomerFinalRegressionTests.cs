@@ -77,13 +77,19 @@ public partial class BackendTests
     [Fact]
     public async Task CustomerFinal_pickup_upgrade_preserves_previous_order_and_adds_safe_defaults()
     {
-        await using var isolated = await fixture.CreateScenarioAsync("20261128121142_AddCatalogImages");
-        var x = await new BackendTests(isolated).Setup(disableWorker: true);
+        await using var seed = await fixture.CreateScenarioAsync();
+        var x = await new BackendTests(seed).Setup(disableWorker: true);
         using var f = x.Factory; using var customer = x.Customer; using var seller = x.Seller; using var admin = x.Admin;
-        await using var scope = f.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<MarketplaceDb>();
-        var campaign = await db.Campaigns.SingleAsync(c => c.Id == x.Campaign);
-        Assert.True((await seller.PutAsJsonAsync($"/api/v1/seller/variants/{campaign.ProductVariantId}/instant-price", new { unitPrice = 100m })).IsSuccessStatusCode);
+        await using var isolated = await fixture.CreateScenarioAsync("20261128121142_AddCatalogImages");
+        await using var sourceScope = f.Services.CreateAsyncScope();
+        var source = sourceScope.ServiceProvider.GetRequiredService<MarketplaceDb>();
+        var sourceCampaign = await source.Campaigns.SingleAsync(c => c.Id == x.Campaign);
+        Assert.True((await seller.PutAsJsonAsync($"/api/v1/seller/variants/{sourceCampaign.ProductVariantId}/instant-price", new { unitPrice = 100m })).IsSuccessStatusCode);
+        await CopyCompatibleMigrationSeed(seed.Connection, isolated.Connection);
+        await using var db = new MarketplaceDb(new DbContextOptionsBuilder<MarketplaceDb>().UseNpgsql(isolated.Connection).Options);
+        // Read fixture identities from the current-schema source. Querying the old
+        // campaign through today's model would request columns added after this target.
+        var campaign = sourceCampaign;
         var id = Guid.NewGuid(); var key = Guid.NewGuid().ToString("N");
         var at = DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         var expires = at.AddMinutes(10);
@@ -108,7 +114,11 @@ public partial class BackendTests
             ('ReadyAtUtc','PickupTokenHash','PickupCodeHash','PickupCodeVersion','PickupIssuedAtUtc','PickupExpiresAtUtc','PickupFailedAttempts','PickupLockedUntilUtc')
             """).ToListAsync();
         Assert.Equal(8, columns.Count);
-        var owned = await Read<InstantOrderResponse>(await customer.GetAsync($"/api/v1/me/instant-orders/{id}"));
+        using var upgraded = new ApiFactory(isolated.Connection);
+        using var upgradedCustomer = upgraded.CreateClient();
+        var identity = await db.UsersProfile.SingleAsync(u => u.Id == x.CustomerId);
+        await Login(upgradedCustomer, new UserResponse(identity.Id, identity.Email!, identity.DisplayName, []));
+        var owned = await Read<InstantOrderResponse>(await upgradedCustomer.GetAsync($"/api/v1/me/instant-orders/{id}"));
         Assert.Equal(id, owned.Id); Assert.False(owned.CanRequestPickupPass);
     }
 }

@@ -18,6 +18,8 @@ public sealed class PhonePeCheckoutInitiationService(
         => protection.CreateProtector(
             "Groudeal.PhonePe.CheckoutUrl.v1",
             linkId.ToString("N"));
+    public Task<PhonePeCheckoutResult> InitiateSellerActivationAsync(Guid ownerId,Guid activationId,CancellationToken ct=default)
+        => InitiateAsync(ownerId,activationId,false,ct,true);
 
     public Task<PhonePeCheckoutResult> InitiateInstantAsync(
         Guid customerId, Guid orderId,
@@ -31,9 +33,9 @@ public sealed class PhonePeCheckoutInitiationService(
 
     private async Task<PhonePeCheckoutResult> InitiateAsync(
         Guid customerId, Guid orderId, bool isInstant,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool isActivation=false)
     {
-        Task<PhonePePreparedCheckout> PrepareAsync() => isInstant
+        Task<PhonePePreparedCheckout> PrepareAsync() => isActivation ? preparation.PrepareSellerActivationAsync(customerId,orderId,cancellationToken) : isInstant
             ? preparation.PrepareInstantAsync(customerId, orderId, cancellationToken)
             : preparation.PrepareGroupAsync(customerId, orderId, cancellationToken);
 
@@ -70,7 +72,7 @@ public sealed class PhonePeCheckoutInitiationService(
                 null,
                 link.ExpectedAmountMinor,
                 link.Currency,
-                isInstant);
+                isInstant){SellerActivationId=prepared.SellerActivationId};
         }
 
         if (db.Database.CurrentTransaction is not null)
@@ -314,13 +316,20 @@ public sealed class PhonePeCheckoutInitiationService(
             link.CheckoutExpiresAtUtc,
             link.ExpectedAmountMinor,
             link.Currency,
-            prepared.IsInstantOrder);
+            prepared.IsInstantOrder){SellerActivationId=prepared.SellerActivationId};
     }
 
     private static void ValidateMapping(
         PhonePePaymentLink link,
         PhonePePreparedCheckout prepared)
     {
+        if(prepared.SellerActivationId is {} activationId)
+        {
+            if(link.SellerActivationId!=activationId || link.InstantOrderId!=null || link.PaymentOrderId!=null || link.MerchantOrderId!=prepared.MerchantOrderId || link.ExpectedAmountMinor!=prepared.AmountMinor || link.Currency!="INR")
+                throw new InvalidOperationException("Invalid activation checkout mapping.");
+            return;
+        }
+        if(link.SellerActivationId!=null)throw new InvalidOperationException("Activation cannot be used as a product checkout.");
         if ((prepared.IsInstantOrder &&
                 (link.InstantOrderId != prepared.LocalOrderId ||
                  link.PaymentOrderId is not null)) ||

@@ -45,7 +45,7 @@ public sealed partial class MarketplaceDb
             e.ToTable("payment_webhooks");e.Property(x=>x.Provider).HasMaxLength(24);e.Property(x=>x.EventId).HasMaxLength(120);e.Property(x=>x.PayloadHash).HasMaxLength(64);e.Property(x=>x.ProviderOrderId).HasMaxLength(100);e.HasIndex(x=>new{x.Provider,x.EventId}).IsUnique();
         });
         b.Entity<PaymentRefund>(e=>{
-            e.ToTable("payment_refunds",t=>t.HasCheckConstraint("ck_refund_values","\"AmountMinor\" > 0 AND \"Attempts\" >= 0 AND \"State\" BETWEEN 0 AND 3"));
+            e.ToTable("payment_refunds",t=>t.HasCheckConstraint("ck_refund_values","\"AmountMinor\" > 0 AND \"Attempts\" >= 0 AND \"State\" BETWEEN 0 AND 4"));
             e.HasOne<PaymentOrder>().WithMany().HasForeignKey(x=>x.PaymentOrderId).OnDelete(DeleteBehavior.Restrict);e.Property(x=>x.Reason).HasMaxLength(60);e.Property(x=>x.ErrorCode).HasMaxLength(80);e.HasIndex(x=>new{x.PaymentOrderId,x.Reason}).IsUnique();e.HasIndex(x=>new{x.State,x.RetryAtUtc});
         });
         b.Entity<OrderFulfillment>(e=>{

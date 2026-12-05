@@ -5,7 +5,7 @@ public static class CheckoutRules
     public static void ValidateQuantity(decimal quantity, decimal minimum, decimal maximum, UnitOfMeasure unit)
     {
         if (quantity <= 0 || quantity < minimum || quantity > maximum || decimal.Round(quantity,3) != quantity
-            || (unit is UnitOfMeasure.Piece or UnitOfMeasure.Pack && quantity != decimal.Truncate(quantity)))
+            || (unit is UnitOfMeasure.Piece or UnitOfMeasure.Pack or UnitOfMeasure.Box or UnitOfMeasure.Dozen && quantity != decimal.Truncate(quantity)))
             throw new BusinessException(400,"invalid_quantity","Quantity is outside the supported package limits.");
     }
 

@@ -16,7 +16,7 @@ public sealed class PilotJob : Entity
 }
 
 public enum PaymentState { Creating, Pending, Authorized, Captured, Failed, Expired, RefundPending, Refunded }
-public enum RefundState { Pending, Processing, Completed, Exhausted }
+public enum RefundState { Pending, Processing, Completed, Exhausted, ManualRequired }
 public enum OrderFulfillmentMode { SellerPickup, FounderDelivery }
 public enum FulfillmentState { Pending, CampaignConfirmed, Preparing, ReadyForCollection, CollectedFromSeller, OutForDelivery, Delivered, DeliveryFailed, RescheduleRequired, Cancelled, RefundRequired }
 public sealed partial class GroupBuyCampaign
@@ -53,7 +53,7 @@ public sealed class CampaignPriceTier : Entity
 public sealed class PaymentOrder : TrackedEntity
 {
     public Guid CampaignId { get; set; }
-    public Guid CustomerId { get; set; }
+    public Guid? CustomerId { get; set; }
     public Guid? ReservationId { get; set; }
     public decimal Quantity { get; set; }
     public decimal MaximumUnitPrice { get; set; }

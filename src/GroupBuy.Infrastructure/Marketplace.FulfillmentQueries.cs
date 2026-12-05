@@ -67,7 +67,7 @@ public sealed partial class Marketplace
         if (available is null || f.LockedUntilUtc>available) available=f.LockedUntilUtc;
         var eligible=FulfillmentRules.CommercialAllows(c.Status,c.FinalizedAtUtc!=null,o.State,o.CapturedAtUtc!=null,
             o.FinalAmountMinor,o.MaximumAmountMinor,o.RefundedMinor,reservation,outstanding) &&
-            Eligible(s) && sellerActive && f.ChoiceConfirmed && f.RedeemedAtUtc==null && p.DeadlineUtc>now &&
+            OperationalSeller(s) && sellerActive && f.ChoiceConfirmed && f.RedeemedAtUtc==null && p.DeadlineUtc>now &&
             FulfillmentRules.PassReady(f.State,o.FulfillmentMode);
         DeliveryAddress? address=null;
         if (view is "admin" or "customer" && o.AddressCiphertext.Length>0)
@@ -86,7 +86,7 @@ public sealed partial class Marketplace
     }
 
     private async Task<FulfillmentResponse> FulfillmentDto(OrderFulfillment f,PaymentOrder o,PickupRecord p,GroupBuyCampaign c,Seller s,string view,CancellationToken ct) =>
-        ReadFulfillment(await FulfillmentRows(new(view=="seller" ? s.OwnerUserId : o.CustomerId,view=="admin","projection"),view).SingleAsync(row=>row.F.Id==f.Id,ct),view);
+        ReadFulfillment(await FulfillmentRows(new(view=="seller" || view=="admin" ? s.OwnerUserId : o.CustomerId ?? throw Missing(),view=="admin","projection"),view).SingleAsync(row=>row.F.Id==f.Id,ct),view);
 
     public async Task<FulfillmentResponse> Fulfillment(Actor actor,Guid id,string view,CancellationToken ct) =>
         ReadFulfillment(await FulfillmentRows(actor,view).SingleOrDefaultAsync(row=>row.F.Id==id,ct) ?? throw Missing(),view);

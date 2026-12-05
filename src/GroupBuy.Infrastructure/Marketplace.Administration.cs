@@ -14,7 +14,7 @@ public sealed partial class Marketplace
         Admin(actor);
         return new(await db.Sellers.CountAsync(ct), await db.Sellers.CountAsync(s => s.VerificationStatus == VerificationStatus.Pending, ct), await db.Sellers.CountAsync(s => s.VerificationStatus == VerificationStatus.Approved, ct),
             await db.Campaigns.CountAsync(c => c.Status == CampaignStatus.PendingApproval, ct),
-            await db.Campaigns.CountAsync(c => c.Status == CampaignStatus.Scheduled || c.Status == CampaignStatus.Open || c.Status == CampaignStatus.TargetReached || c.Status == CampaignStatus.AwaitingSellerConfirmation || c.Status == CampaignStatus.Confirmed || c.Status == CampaignStatus.FulfillmentInProgress, ct),
+            await db.Campaigns.CountAsync(CampaignReadPredicates.ActiveSummary, ct),
             await db.Campaigns.CountAsync(c => c.Status == CampaignStatus.AwaitingSellerConfirmation, ct), await db.Campaigns.CountAsync(c => c.Status == CampaignStatus.Expired, ct),
             await db.Reservations.CountAsync(ct), await PhysicalPickupRows.CountAsync(p => p.Status == PickupStatus.Pending || p.Status == PickupStatus.ReadyForPickup, ct));
     }
@@ -49,7 +49,7 @@ public sealed partial class Marketplace
     public async Task<PageResponse<AdminCategoryResponse>> AdminCategories(Actor actor, PageRequest page, bool? active, string? search, CancellationToken ct)
     {
         Admin(actor); Page(page); var term = Search(search); var q = db.Categories.AsNoTracking().Where(c => (active == null || c.IsActive == active) && (term == "" || c.Name.ToLower().Contains(term)));
-        return new(await q.OrderBy(c => c.SortOrder).ThenBy(c => c.Id).Skip(page.Offset).Take(page.PageSize).Select(c => new AdminCategoryResponse(c.Id, c.ParentCategoryId, c.Name, c.Slug, c.IsActive, c.SortOrder)).ToListAsync(ct), page.Page, page.PageSize, await q.CountAsync(ct));
+        return new(await q.OrderBy(c => c.SortOrder).ThenBy(c => c.Id).Skip(page.Offset).Take(page.PageSize).Select(c => new AdminCategoryResponse(c.Id, c.ParentCategoryId, c.Name, c.Slug, c.IsActive, c.SortOrder) { Version = c.AdminVisibilityVersion }).ToListAsync(ct), page.Page, page.PageSize, await q.CountAsync(ct));
     }
     public async Task<PageResponse<SellerProductResponse>> AdminProducts(Actor actor, PageRequest page, ResourceStatus? status, string? search, CancellationToken ct)
     {
@@ -77,6 +77,32 @@ public sealed partial class Marketplace
     // Never return arbitrary JSON from historical/operator-written audit rows.
     private static IReadOnlyDictionary<string, string> SafeAuditMetadata(AuditLog row)
     {
+        if (new[] { "AdminVerificationRequested", "AdminCustomerStatusChanged", "AdminProductModerated", "AdminCategoryVisibilityChanged", "AdminSupportResponded", "SellerActivationPolicyChanged", "SellerFeatureChanged", "SellerMvpShopReviewed", "SellerActivationAdminGranted", "SellerIssueReviewed" }.Contains(row.Action))
+        {
+            try
+            {
+                using var json = JsonDocument.Parse(row.SafeMetadataJson);
+                var result = new Dictionary<string, string>();
+                if (json.RootElement.ValueKind != JsonValueKind.Object) return result;
+                if (json.RootElement.TryGetProperty("reason", out var reason) && reason.ValueKind == JsonValueKind.String && reason.GetString() is { Length: <= 300 } text) result["reason"] = text;
+                if (row.Action == "SellerFeatureChanged" && json.RootElement.TryGetProperty("featureKey", out var feature) && feature.ValueKind == JsonValueKind.String && SellerMvpVisibility.CoreFeatures.Concat(SellerMvpVisibility.AdvancedFeatures).Contains(feature.GetString())) result["featureKey"] = feature.GetString()!;
+                foreach (var key in new[] { "previous", "current" })
+                {
+                    if (!json.RootElement.TryGetProperty(key, out var value)) continue;
+                    if (value.ValueKind is JsonValueKind.True or JsonValueKind.False) result[key] = value.GetRawText();
+                    else if (value.ValueKind == JsonValueKind.String && new[] { "Active", "Suspended", "Draft", "VerificationPending", "Approved", "Rejected", "Open", "InProgress", "Reviewed", "Resolved", "Closed" }.Contains(value.GetString())) result[key] = value.GetString()!;
+                    else if (row.Action == "SellerActivationPolicyChanged" && value.ValueKind == JsonValueKind.Object)
+                    {
+                        var safe = new Dictionary<string, decimal>();
+                        foreach (var field in new[] { "DailyFeeMinor", "DurationMinutes", "TrialMinutes", "MaximumPurchaseQuantity", "MaximumGroupMinutes", "MaximumFulfillmentHours", "Version" })
+                            if (value.TryGetProperty(field, out var number) && number.ValueKind == JsonValueKind.Number && number.TryGetDecimal(out var n) && n >= 0 && n<=CommercialRules.MaximumMinor) safe[field] = n;
+                        result[key] = JsonSerializer.Serialize(safe);
+                    }
+                }
+                return result;
+            }
+            catch (JsonException) { return new Dictionary<string, string>(); }
+        }
         if (row.Action is not ("SellerApproved" or "SellerRejected" or "CampaignApproved" or "CampaignRejected" or "CampaignFailed" or "GroupDealCancelled")) return new Dictionary<string, string>();
         try
         {

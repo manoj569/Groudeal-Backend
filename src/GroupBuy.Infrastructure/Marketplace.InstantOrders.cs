@@ -20,6 +20,8 @@ public sealed partial class Marketplace : IInstantOrders
         o.Currency, o.Status == InstantOrderStatus.PendingPayment && o.ExpiresAtUtc <= clock.GetUtcNow()
             ? InstantOrderStatus.Expired : o.Status, o.CreatedAt, o.ExpiresAtUtc, o.PaidAtUtc)
         {
+            SourceKind = o.SourceKind, CommercialDemandId = o.CommercialDemandId,
+            RequiredAtUtc = o.RequiredAtUtc, PreparationStartedAtUtc = o.PreparationStartedAtUtc,
             ReadyAtUtc = o.ReadyAtUtc, CompletedAtUtc = o.CompletedAtUtc, CancelledAtUtc = o.CancelledAtUtc,
             CanCancel = o.Status == InstantOrderStatus.PendingPayment && o.PaidAtUtc == null && o.ExpiresAtUtc > clock.GetUtcNow(),
             CanRequestPickupPass = o.Status == InstantOrderStatus.ReadyForPickup && o.PaidAtUtc != null &&
@@ -32,6 +34,12 @@ public sealed partial class Marketplace : IInstantOrders
     public async Task<InstantOrderResponse> CreateInstantOrder(Actor actor, CreateInstantOrderRequest request, CancellationToken ct)
     {
         Require(config.GetValue<bool>("Commerce:InstantCheckoutEnabled"), "Instant checkout is not enabled.", 503);
+        if (CustomerMvpMode)
+        {
+            RequireCustomerMvp();
+            CheckoutRequire(config.GetValue<bool>("PhonePe:Enabled") && config.GetValue<bool>("PhonePe:CheckoutEnabled"), "payments_unavailable", "Online checkout is currently unavailable.", 503);
+            CheckoutRequire(request.ExpectedUnitPriceMinor != null && request.ExpectedPolicyVersion != null, "price_acceptance_required", "Review and accept the current price and listing terms.", 409);
+        }
         Require(!string.IsNullOrWhiteSpace(request.IdempotencyKey) && request.IdempotencyKey.Length <= 100, "Invalid idempotency key.", 400);
         Require(await db.UsersProfile.AnyAsync(u => u.Id == actor.UserId && u.Status == AccountStatus.Active, ct), "Active customer required.", 403);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -40,17 +48,23 @@ public sealed partial class Marketplace : IInstantOrders
         var existing = await db.InstantOrders.AsNoTracking().SingleOrDefaultAsync(o => o.CustomerId == actor.UserId && o.IdempotencyKey == request.IdempotencyKey, ct);
         if (existing is not null)
         {
-            Require(existing.ProductVariantId == request.ProductVariantId && existing.SellerLocationId == request.SellerLocationId && existing.Quantity == request.Quantity, "Idempotency key already used for another request.");
+            Require(existing.SourceKind == DirectOrderSource.InstantBuy && existing.ProductVariantId == request.ProductVariantId && existing.SellerLocationId == request.SellerLocationId && existing.Quantity == request.Quantity, "Idempotency key already used for another request.");
+            Require(request.ExpectedUnitPriceMinor == null || request.ExpectedUnitPriceMinor == TierPricing.Minor(existing.UnitPriceSnapshot), "Idempotency key already used for a different price.");
             await tx.CommitAsync(ct);
             return InstantDto(existing);
         }
         var sellerId = await db.Variants.Where(v => v.Id == request.ProductVariantId).Select(v => (Guid?)v.SellerId).SingleOrDefaultAsync(ct) ?? throw Missing();
         var seller = await LockSeller(sellerId, ct);
+        await MvpNewSales(seller,"Instant",ct);await MvpQuantity(request.ProductVariantId,request.Quantity,ct);
+        await MvpRequireFeature("Pickup",ct);
         Require(Eligible(seller) && await db.UsersProfile.AnyAsync(u => u.Id == seller.OwnerUserId && u.Status == AccountStatus.Active, ct), "Seller unavailable.");
         var variant = await db.Variants.AsNoTracking().SingleOrDefaultAsync(v => v.Id == request.ProductVariantId && v.SellerId == sellerId && v.IsActive && PublicProducts.Any(p => p.Id == v.ProductId && p.ProductType == ProductType.Physical), ct) ?? throw Missing();
         Require(await db.Locations.AnyAsync(l => l.Id == request.SellerLocationId && l.SellerId == sellerId && l.IsActive && l.IsPickupEnabled, ct), "Pickup location unavailable.", 400);
         CheckoutRules.ValidateQuantity(request.Quantity, 0.001m, 1000000m, variant.UnitOfMeasure);
         Require(variant.InstantUnitPrice is > 0, "Instant offer unavailable.");
+        var currentPolicy = db.SellerMvpMode ? await db.SellerVariantPolicies.AsNoTracking().SingleOrDefaultAsync(p => p.VariantId == variant.Id, ct) : null;
+        CheckoutRequire(request.ExpectedUnitPriceMinor == null || request.ExpectedUnitPriceMinor == TierPricing.Minor(variant.InstantUnitPrice!.Value), "stale_price", "The price changed. Review a new checkout preview.", 409);
+        CheckoutRequire(request.ExpectedPolicyVersion == null || request.ExpectedPolicyVersion == currentPolicy?.Version, "stale_listing_terms", "The listing changed. Review a new checkout preview.", 409);
         Require(await FreeInventory(variant.Id, ct) >= request.Quantity, "Insufficient available stock.");
         var now = clock.GetUtcNow();
         var price = variant.InstantUnitPrice!.Value;
@@ -61,6 +75,7 @@ public sealed partial class Marketplace : IInstantOrders
             Quantity = request.Quantity, UnitPriceSnapshot = price, TotalAmount = total,
             IdempotencyKey = request.IdempotencyKey, CreatedAt = now, UpdatedAt = now,
             ExpiresAtUtc = now.AddMinutes(10) };
+        if(db.SellerMvpMode && await MvpEntitlementEnd(sellerId,ct) is {} entitlementEnd && entitlementEnd<order.ExpiresAtUtc)order.ExpiresAtUtc=entitlementEnd;
         db.InstantOrders.Add(order);
         Audit(actor, "InstantOrderHeld", order);
         await db.SaveChangesAsync(ct);
@@ -86,13 +101,19 @@ public sealed partial class Marketplace : IInstantOrders
             select new { o.Id, Display = new InstantOrderDisplay(p.Name, v.VariantName, v.UnitOfMeasure,
                 v.UnitQuantity, s.BusinessName, new PickupResponse(l.Id, l.AddressLine1, l.AddressLine2, l.Area, l.City, l.State, l.PostalCode)) })
             .ToDictionaryAsync(x => x.Id, x => x.Display, ct);
+        foreach (var order in orders.Where(x => x.SourceKind == DirectOrderSource.Demand))
+        {
+            var revision = await db.CommercialQuoteRevisions.AsNoTracking().SingleAsync(x => x.Id == order.QuotationRevisionId, ct);
+            var t = CR<CommercialTerms>(revision.TermsJson);
+            displays[order.Id] = new(t.Product.Description, t.Product.VariantName, t.Unit, t.UnitQuantity, t.Seller.DisplayName, t.SellerLocation);
+        }
         return orders.Select(o => InstantDto(o) with { Display = displays.GetValueOrDefault(o.Id) }).ToArray();
     }
 
     public async Task<PageResponse<InstantOrderResponse>> MyInstantOrders(Actor actor, PageRequest page, CancellationToken ct, InstantOrderStatus? status = null)
     {
         Page(page);
-        var q = db.InstantOrders.AsNoTracking().Where(o => o.CustomerId == actor.UserId);
+        var q = db.InstantOrders.AsNoTracking().Where(o => o.CustomerId == actor.UserId && o.SourceKind == DirectOrderSource.InstantBuy);
         if (status != null)
         {
             Require(Enum.IsDefined(status.Value), "Invalid order status.", 400);
@@ -114,6 +135,13 @@ public sealed partial class Marketplace : IInstantOrders
         await LockSeller(sellerId, ct);
         var order = await db.InstantOrders.SingleAsync(o => o.Id == id && o.CustomerId == actor.UserId, ct);
         await db.Entry(order).ReloadAsync(ct);
+        await CancelInstantOrderLocked(actor, order, ct);
+        await tx.CommitAsync(ct);
+        return InstantDto(order);
+    }
+
+    private async Task CancelInstantOrderLocked(Actor actor, InstantOrder order, CancellationToken ct)
+    {
         Require(order.PaidAtUtc == null, "Paid order cancellation requires support review.");
         if (order.Status == InstantOrderStatus.PendingPayment)
         {
@@ -126,7 +154,5 @@ public sealed partial class Marketplace : IInstantOrders
             await db.SaveChangesAsync(ct);
         }
         else Require(order.Status is InstantOrderStatus.Cancelled or InstantOrderStatus.Expired, "Order cannot be cancelled through this endpoint.");
-        await tx.CommitAsync(ct);
-        return InstantDto(order);
     }
 }

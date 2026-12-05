@@ -5,7 +5,10 @@ namespace GroupBuy.Application;
 public record AdminSummaryResponse(int TotalSellers, int PendingSellers, int ApprovedSellers, int PendingCampaigns, int ActiveCampaigns, int AwaitingConfirmationCampaigns, int ExpiredCampaigns, int TotalReservations, int AwaitingCollectionPickups);
 public record AdminSellerResponse(Guid Id, Guid OwnerUserId, string BusinessName, SellerType SellerType, VerificationStatus VerificationStatus, ResourceStatus Status, string ContactEmail, string ContactPhone, string? FssaiRegistrationNumber, DateTimeOffset? ReviewedAt, IReadOnlyList<PrivateSellerLocationResponse> PickupLocations);
 public record AdminCampaignResponse(OperationCampaignResponse Operation, string SellerBusinessName, VerificationStatus SellerVerificationStatus, Guid ProductId, string ProductName, string VariantName, string SKU, UnitOfMeasure UnitOfMeasure, decimal UnitQuantity, int WorkerFailureCount, DateTimeOffset? WorkerRetryAtUtc, string? WorkerErrorCode);
-public record AdminCategoryResponse(Guid Id, Guid? ParentCategoryId, string Name, string Slug, bool IsActive, int SortOrder);
+public record AdminCategoryResponse(Guid Id, Guid? ParentCategoryId, string Name, string Slug, bool IsActive, int SortOrder)
+{
+    public long Version { get; init; }
+}
 public record AdminReservationResponse(Guid Id, Guid CampaignId, Guid SellerId, decimal Quantity, decimal UnitPriceSnapshot, decimal TotalPriceSnapshot, ReservationStatus Status, DateTimeOffset CreatedAt);
 public record AdminPickupResponse(Guid Id, Guid ReservationId, Guid CampaignId, Guid SellerId, PickupStatus Status, decimal Quantity, DateTimeOffset DeadlineUtc, DateTimeOffset? CollectedAtUtc);
 public record AdminAuditResponse(Guid Id, DateTimeOffset TimestampUtc, Guid? ActorUserId, string? ActorDisplayName, string Action, string EntityType, Guid EntityId, string CorrelationId, IReadOnlyDictionary<string, string> SafeMetadata);

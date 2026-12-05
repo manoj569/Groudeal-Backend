@@ -9,6 +9,8 @@ namespace GroupBuy.Infrastructure;
 
 public sealed partial class Marketplace
 {
+    private void Notify(Guid? user, NotificationType type, Guid entity)
+    { if(user is {} recipient) Notify(recipient,type,entity); }
     private void Notify(Guid user, NotificationType type, Guid entity)
     {
         // This is the durable delivery destination itself: no external dispatcher/outbox gap.
@@ -39,7 +41,8 @@ public sealed partial class Marketplace
         var seller = await OwnedSeller(actor, ct); seller = await LockSeller(seller.Id, ct); Require(Eligible(seller), "Approved seller required.", 403);
         var variant = await db.Variants.AsNoTracking().SingleOrDefaultAsync(v => v.Id == variantId && db.Products.Any(p => p.Id == v.ProductId && p.SellerId == seller.Id), ct) ?? throw Missing();
         Require(await PhysicalVariant(variantId, ct), "Nonphysical offers use campaign capacity, not stock inventory.", 400);
-        var committed = await db.Campaigns.Where(c => c.ProductVariantId == variantId).SumAsync(c => c.CommittedQuantity, ct) + await InstantCommitted(variantId, ct);
+        var before = await db.Inventories.Where(i=>i.ProductVariantId==variantId).Select(i=>(decimal?)i.AvailableQuantity).SingleOrDefaultAsync(ct)??0;
+        var committed = before-await FreeInventory(variantId,ct);
         InventoryRules.Validate(request.AvailableQuantity, committed, variant.UnitOfMeasure);
         var inventory = await db.Inventories.SingleOrDefaultAsync(i => i.ProductVariantId == variantId, ct);
         if (inventory is null) { Require(request.ExpectedVersion == 0, "Inventory version changed."); inventory = new Inventory { SellerId = seller.Id, ProductVariantId = variantId }; db.Inventories.Add(inventory); }
@@ -54,7 +57,7 @@ public sealed partial class Marketplace
         var product = await db.Products.AsNoTracking().SingleAsync(p => p.Id == variant.ProductId, ct);
         var campaigns = db.Campaigns.Where(c => c.ProductVariantId == variant.Id);
         return new(variant.Id, product.Id, product.Name, variant.UnitOfMeasure, variant.UnitQuantity, inventory?.AvailableQuantity ?? 0,
-            await campaigns.SumAsync(c => c.CommittedQuantity, ct) + await InstantCommitted(variant.Id, ct),
+            (inventory?.AvailableQuantity??0)-await FreeInventory(variant.Id,ct),
             await db.Reservations.Where(r => r.Status == ReservationStatus.Active && campaigns.Any(c => c.Id == r.CampaignId)).SumAsync(r => r.Quantity, ct),
             await campaigns.SumAsync(c => c.FulfilledQuantity, ct), inventory?.Version ?? 0);
     }
@@ -81,7 +84,7 @@ public sealed partial class Marketplace
         var seller = await OwnedSeller(actor, ct); var campaigns = db.Campaigns.Where(c => c.SellerId == seller.Id);
         var reservations = db.Reservations.Where(r => campaigns.Any(c => c.Id == r.CampaignId)); var pickups = PhysicalPickupRows.Where(p => p.SellerId == seller.Id);
         return new(await db.Products.CountAsync(p => p.SellerId == seller.Id, ct),
-            await campaigns.CountAsync(c => c.Status == CampaignStatus.Open || c.Status == CampaignStatus.Scheduled || c.Status == CampaignStatus.TargetReached || c.Status == CampaignStatus.AwaitingSellerConfirmation || c.Status == CampaignStatus.Confirmed || c.Status == CampaignStatus.FulfillmentInProgress, ct),
+            await campaigns.CountAsync(CampaignReadPredicates.ActiveSummary, ct),
             await campaigns.CountAsync(c => c.Status == CampaignStatus.Draft || c.Status == CampaignStatus.PendingApproval, ct),
             await campaigns.CountAsync(c => c.Status == CampaignStatus.Completed, ct), await reservations.CountAsync(r => r.Status == ReservationStatus.Active, ct),
             await pickups.CountAsync(p => p.Status == PickupStatus.Pending || p.Status == PickupStatus.ReadyForPickup, ct), await pickups.CountAsync(p => p.Status == PickupStatus.Collected, ct),

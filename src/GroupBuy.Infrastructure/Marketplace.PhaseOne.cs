@@ -21,6 +21,7 @@ public sealed partial class Marketplace : IPhaseOne
 
     public async Task<InterestResponse> Interest(Actor actor, InterestRequest request, bool withdraw, CancellationToken ct)
     {
+        if(!withdraw)await MvpRequireFeature("Demand",ct);
         if (!withdraw) { Pilot(); _ = Area(request.ServiceArea); Require(request.DesiredQuantity is > 0 and <= 1000000 && decimal.Round(request.DesiredQuantity, 3) == request.DesiredQuantity, "Invalid interest quantity.", 400); Require(await PublicProducts.AnyAsync(p => p.Id == request.ProductId, ct), "Resource not found.", 404); }
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var product = await db.Products.SingleOrDefaultAsync(p => p.Id == request.ProductId, ct);
@@ -89,6 +90,7 @@ public sealed partial class Marketplace : IPhaseOne
     public Task<PaymentOrderResponse> Join(Actor actor, PaymentOrderRequest request, CancellationToken ct) => JoinCore(actor,request,null,ct);
     private async Task<PaymentOrderResponse> JoinCore(Actor actor, PaymentOrderRequest request, QuotePayload? quote, CancellationToken ct)
     {
+        CheckoutRequire(!CustomerMvpMode || quote != null, "checkout_quote_required", "Accept an issued checkout quote before creating a new group payment.", 409);
         var usePhonePe = config.GetValue("PhonePe:GroupCheckoutEnabled", false);
 
         if (quote is null) Pilot();
@@ -236,11 +238,14 @@ public sealed partial class Marketplace : IPhaseOne
             var hasHold = o.State is PaymentState.Creating or PaymentState.Pending or PaymentState.Authorized;
             var cancelled = o.FinalAmountMinor == 0; o.ProviderPaymentId = p.Id; o.CapturedAtUtc = now; o.State = PaymentState.Captured;
             var resourcesAvailable = Eligible(s) && await db.UsersProfile.AnyAsync(u => u.Id == s.OwnerUserId && u.Status == AccountStatus.Active, ct) && await db.UsersProfile.AnyAsync(u => u.Id == o.CustomerId && u.Status == AccountStatus.Active, ct) && await db.Variants.AnyAsync(v => v.Id == c.ProductVariantId && v.IsActive && PublicProducts.Any(p => p.Id == v.ProductId && p.SellerId == s.Id), ct) && await db.Locations.AnyAsync(l => l.Id == c.SellerLocationId && l.SellerId == s.Id && l.IsActive && l.IsPickupEnabled, ct);
-            if (!hasHold || cancelled || o.ExpiresAtUtc <= now || !FinancialOpen(c) || c.ExpiresAtUtc <= now || !resourcesAvailable || c.ReservedQuantity + o.Quantity > c.TargetQuantity)
+            if (!hasHold || cancelled || o.ExpiresAtUtc <= now || !FinancialOpen(c) || c.ExpiresAtUtc <= now || !resourcesAvailable ||
+                (!c.SellerMvpFixedPrice && c.ReservedQuantity + o.Quantity > c.TargetQuantity) ||
+                (c.SellerMvpFixedPrice && (c.Status!=CampaignStatus.Open || await FreeInventory(c.ProductVariantId,ct)<0)))
             { o.FinalAmountMinor = 0; QueueRefund(o, "late_capture", o.MaximumAmountMinor); }
             else
             {
                 var r = new GroupBuyReservation { CampaignId = c.Id, CustomerUserId = o.CustomerId, Quantity = o.Quantity, UnitPriceSnapshot = o.MaximumUnitPrice, TotalPriceSnapshot = decimal.Round(o.Quantity * o.MaximumUnitPrice, 2, MidpointRounding.AwayFromZero), IdempotencyKey = "paid-" + o.Id.ToString("N"), Status = ReservationStatus.Active }; db.Reservations.Add(r); o.ReservationId = r.Id; c.ReservedQuantity += o.Quantity;
+                if(c.SellerMvpFixedPrice)c.CommittedQuantity+=o.Quantity;
                 var minimum = await db.PriceTiers.Where(t => t.CampaignId == c.Id).MinAsync(t => t.Quantity, ct); if (c.ReservedQuantity >= minimum && c.Status == CampaignStatus.Open) { c.TransitionTo(CampaignStatus.MinimumReached); Audit(null, "CampaignMinimumReached", c); }
             }
             Notify(o.CustomerId, NotificationType.PilotPaymentCaptured, o.Id); Audit(null, "PaymentCaptured", o);
@@ -248,16 +253,21 @@ public sealed partial class Marketplace : IPhaseOne
         else if (p.Status == "authorized" && o.State is PaymentState.Pending or PaymentState.Creating) o.State = PaymentState.Authorized;
         else if (p.Status == "failed" && o.State is PaymentState.Pending or PaymentState.Creating or PaymentState.Authorized) { o.State = PaymentState.Failed; Notify(o.CustomerId, NotificationType.PilotPaymentFailed, o.Id); Audit(null, "PaymentFailed", o); }
         o.UpdatedAt = now; await db.SaveChangesAsync(ct);
+        if(c.SellerMvpFixedPrice && c.Status==CampaignStatus.MinimumReached && c.FinalizedAtUtc==null)await FinalizeLocked(null,s,c,now,ct);
     }
     private void QueueRefund(PaymentOrder o, string reason, long amount)
     {
-        if (amount <= 0) return; db.PaymentRefunds.Add(new() { PaymentOrderId = o.Id, Reason = reason, AmountMinor = amount, State = RefundState.Pending }); o.State = PaymentState.RefundPending; Audit(null, "RefundQueued", o);
+        if (amount <= 0) return;
+        var refund = new PaymentRefund { PaymentOrderId = o.Id, Reason = reason, AmountMinor = amount, State = o.Provider is "seller_cash" or "seller_upi" ? RefundState.ManualRequired : RefundState.Pending };
+        db.PaymentRefunds.Add(refund);
+        if (CustomerMvpMode) Notify(o.CustomerId, NotificationType.CustomerRefundInitiated, refund.Id);
+        o.State = PaymentState.RefundPending; Audit(null, "RefundQueued", o);
     }
     async Task IPhaseOne.Cancel(Actor actor, Guid id, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct); var o = await OwnOrder(actor, id, ct); var (_, c) = await LockFinancialCampaign(o.CampaignId, ct); await db.Entry(o).ReloadAsync(ct); if (o.FinalAmountMinor == 0) { await tx.CommitAsync(ct); return; }
         Require(FinancialOpen(c) && c.ExpiresAtUtc > clock.GetUtcNow(), "Cancellation window is closed.");
-        if (o.ReservationId is { } rid) { var r = await db.Reservations.SingleAsync(r => r.Id == rid, ct); if (r.Status == ReservationStatus.Active) { r.Status = ReservationStatus.Cancelled; r.CancelledAt = clock.GetUtcNow(); c.ReservedQuantity -= r.Quantity; } }
+        if (o.ReservationId is { } rid) { var r = await db.Reservations.SingleAsync(r => r.Id == rid, ct); if (r.Status == ReservationStatus.Active) { r.Status = ReservationStatus.Cancelled; r.CancelledAt = clock.GetUtcNow(); c.ReservedQuantity -= r.Quantity;if(c.SellerMvpFixedPrice)c.CommittedQuantity-=r.Quantity; } }
         o.FinalAmountMinor = 0; o.ExpiresAtUtc = clock.GetUtcNow(); if (o.CapturedAtUtc is not null) QueueRefund(o, "customer_cancellation", o.MaximumAmountMinor - o.RefundedMinor); else o.State = PaymentState.Expired;
         var minimum = await db.PriceTiers.Where(t => t.CampaignId == c.Id).MinAsync(t => t.Quantity, ct); var next = c.ReservedQuantity >= minimum ? CampaignStatus.MinimumReached : CampaignStatus.Open; if (c.Status != next) c.TransitionTo(next); Audit(actor, "PaymentOrderCancelled", o); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }

@@ -10,4 +10,8 @@ public sealed record PhonePeCheckoutResult(
     DateTimeOffset? ExpiresAtUtc,
     long AmountMinor,
     string Currency,
-    bool IsInstantOrder);
+    bool IsInstantOrder)
+{
+    public Guid? SellerActivationId { get; init; }
+    public string Purpose => SellerActivationId!=null?"SellerActivation":IsInstantOrder?"InstantOrder":"GroupOrder";
+}

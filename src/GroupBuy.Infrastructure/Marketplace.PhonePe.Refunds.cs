@@ -43,7 +43,20 @@ public sealed partial class Marketplace
                         "Invalid original payment mapping.");
                 }
 
-                if (payment.PaymentOrderId.HasValue &&
+                if(payment.SellerActivationId is {} activationId && payment.PaymentOrderId==null && payment.InstantOrderId==null)
+                {
+                    var snapshot=await db.SellerActivations.AsNoTracking().SingleAsync(a=>a.Id==activationId,token);await LockSeller(snapshot.SellerId,token);
+                    var activation=await db.SellerActivations.SingleAsync(a=>a.Id==activationId,token);await db.Entry(activation).ReloadAsync(token);
+                    var refund=await LoadPhonePeRefundForUpdate(mapping.Id,payment,verification,token);
+                    if(activation.Source!=SellerActivationSource.Paid || activation.VerifiedAtUtc==null || activation.AmountMinor!=refund.AmountMinor || refund.AmountMinor!=payment.ExpectedAmountMinor || refund.PaymentRefundId!=null || refund.Reason!="activation_payment_refund")throw new InvalidOperationException("Activation refund mismatch.");
+                    if(refund.Status==PhonePeRefundLinkStatus.Completed){if(activation.State!=SellerActivationState.Refunded || refund.ProviderRefundId!=verification.ProviderReferenceId)throw new InvalidOperationException("Activation refund state mismatch.");return;}
+                    if(activation.State!=SellerActivationState.RefundRequired)throw new InvalidOperationException("Activation refund not eligible.");
+                    refund.ProviderRefundId=verification.ProviderReferenceId;refund.UpdatedAtUtc=clock.GetUtcNow();
+                    if(verification.State==PhonePeVerificationState.Completed){refund.Status=PhonePeRefundLinkStatus.Completed;refund.CompletedAtUtc=clock.GetUtcNow();activation.State=SellerActivationState.Refunded;activation.UpdatedAt=clock.GetUtcNow();Audit(null,"SellerActivationRefundVerified",activation);}
+                    else if(verification.State==PhonePeVerificationState.Failed){refund.Status=PhonePeRefundLinkStatus.Failed;Audit(null,"SellerActivationRefundFailed",activation);}
+                    else throw new InvalidOperationException("Unsupported activation refund state.");
+                }
+                else if (payment.PaymentOrderId.HasValue &&
                     !payment.InstantOrderId.HasValue)
                 {
                     await ApplyPhonePeGroupRefund(

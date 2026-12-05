@@ -44,6 +44,7 @@ public sealed partial class Marketplace : IGroupDeals
 
     private async Task NotifyDemandOffer(GroupBuyCampaign c, CancellationToken ct)
     {
+        if(db.SellerMvpMode && !await SellerMvpFeature("Demand",ct))return;
         if (c.OriginatingDemandId is null || c.DemandOfferNotifiedAtUtc is not null || c.Status != CampaignStatus.Open) return;
         var recipients = await OriginInterests(c.OriginatingDemandId.Value).Select(i => i.CustomerId).Distinct().ToListAsync(ct);
         foreach (var recipient in recipients) Notify(recipient, NotificationType.DemandOfferAvailable, c.Id);
@@ -139,7 +140,7 @@ public sealed partial class Marketplace : IGroupDeals
         // One MVCC snapshot keeps counts, holds, and tier progress consistent during checkout races.
         await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var c = await PublicCampaigns.AsNoTracking().SingleOrDefaultAsync(c => c.Id == id && c.UsesTierPricing, ct) ?? throw Missing();
-        _ = SupportedDealArea(c.ServiceArea);
+        if(!(c.SellerMvpFixedPrice && c.ServiceArea.Length==0))_ = SupportedDealArea(c.ServiceArea);
         var catalog = await (from v in db.Variants join p in db.Products on v.ProductId equals p.Id where v.Id == c.ProductVariantId select new { Product = p, Variant = v }).SingleAsync(ct);
         var seller = await db.Sellers.AsNoTracking().SingleAsync(s => s.Id == c.SellerId, ct);
         var tiers = await db.PriceTiers.AsNoTracking().Where(t => t.CampaignId == id).OrderBy(t => t.Quantity).Select(t => new GroupDealTier(t.Quantity, t.UnitPrice)).ToListAsync(ct);
@@ -147,13 +148,13 @@ public sealed partial class Marketplace : IGroupDeals
         var paid = db.PaymentOrders.Where(o => o.CampaignId == id && o.CapturedAtUtc != null && o.ReservationId != null && reservations.Any(r => r.Id == o.ReservationId));
         var now = clock.GetUtcNow();
         var holds = await db.PaymentOrders.Where(o => o.CampaignId == id && (o.State == PaymentState.Creating || o.State == PaymentState.Pending || o.State == PaymentState.Authorized) && o.ExpiresAtUtc > now).SumAsync(o => (decimal?)o.Quantity, ct) ?? 0;
-        var available = Math.Max(0, c.TargetQuantity - c.ReservedQuantity - holds);
+        var available = c.SellerMvpFixedPrice?(c.Status==CampaignStatus.Open?Math.Max(0,await FreeInventory(c.ProductVariantId,ct)):0):Math.Max(0, c.TargetQuantity - c.ReservedQuantity - holds);
         var interested = c.OriginatingDemandId is null ? 0 : await OriginInterests(c.OriginatingDemandId.Value).Select(i => i.CustomerId).Distinct().CountAsync(ct);
         var fulfillment = new List<OrderFulfillmentMode>();
         var pickupLocation = await db.Locations.AsNoTracking().Where(l => l.Id == c.SellerLocationId && l.IsActive && l.IsPickupEnabled)
             .Select(l => new PickupResponse(l.Id, l.AddressLine1, l.AddressLine2, l.Area, l.City, l.State, l.PostalCode)).SingleOrDefaultAsync(ct);
         if (pickupLocation is not null) fulfillment.Add(OrderFulfillmentMode.SellerPickup);
-        if (fulfillment.Count > 0 && catalog.Product.ProductType == ProductType.Physical && config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0 && config.GetValue<bool>("Pilot:DeliveryFeeApproved")) fulfillment.Add(OrderFulfillmentMode.FounderDelivery);
+        if (!db.SellerMvpMode && fulfillment.Count > 0 && catalog.Product.ProductType == ProductType.Physical && c.ServiceArea.Length>0 && config.GetValue<long?>("Pilot:DeliveryFeeMinor") is >= 0 && config.GetValue<bool>("Pilot:DeliveryFeeApproved")) fulfillment.Add(OrderFulfillmentMode.FounderDelivery);
         var callerOrders = actor is null ? null : db.PaymentOrders.Where(o => o.CampaignId == id && o.CustomerId == actor.UserId);
         var activeOrders = callerOrders is null ? 0 : await callerOrders.CountAsync(o => (o.ReservationId != null && reservations.Any(r => r.Id == o.ReservationId)) || (o.ExpiresAtUtc > now && (o.State == PaymentState.Creating || o.State == PaymentState.Pending || o.State == PaymentState.Authorized)), ct);
         GroupDealParticipation? participation = actor is null ? null : new(
@@ -167,7 +168,7 @@ public sealed partial class Marketplace : IGroupDeals
         var result = new GroupDealDetail(c.Id, (GroupDealType)catalog.Product.ProductType, c.Title, c.Description, catalog.Product.Id, catalog.Product.CategoryId,
             catalog.Product.Name, catalog.Variant.VariantName, catalog.Variant.UnitOfMeasure, catalog.Variant.UnitQuantity, new(seller.BusinessName, Eligible(seller)),
             c.OriginatingDemandId, c.OriginatingDemandId is null ? null : await db.DiscoveryDemands.Where(d => d.Id == c.OriginatingDemandId).Select(d => d.Title).SingleAsync(ct),
-            interested, null, await reservations.Select(r => r.CustomerUserId).Distinct().CountAsync(ct), await paid.Select(o => o.CustomerId).Distinct().CountAsync(ct),
+            interested, null, await reservations.Where(r=>r.CustomerUserId!=null).Select(r => r.CustomerUserId).Distinct().CountAsync(ct)+await reservations.CountAsync(r=>r.CustomerUserId==null,ct), await paid.Where(o=>o.CustomerId!=null).Select(o => o.CustomerId).Distinct().CountAsync(ct)+await paid.CountAsync(o=>o.CustomerId==null,ct),
             GroupDealRules.Progress(tiers, c.FinalQuantity ?? c.ReservedQuantity), tiers, c.Status, c.StartsAtUtc, c.ExpiresAtUtc, now,
             c.ServiceArea, c.TargetQuantity, available, c.FinalUnitPrice, c.OfferTerms, fulfillment, pickupLocation,
             new(c.ExpiresAtUtc, c.FinalizedAtUtc is null && FinancialOpen(c) && now < c.ExpiresAtUtc, "Captured payments are queued for refund if the group fails.", "A lower final tier queues a refund of the price difference."),

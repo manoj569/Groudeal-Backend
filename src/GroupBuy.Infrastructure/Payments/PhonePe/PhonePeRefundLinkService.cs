@@ -12,6 +12,8 @@ public sealed class PhonePeRefundLinkService(
     IPhonePeOrderStatusService orderStatusService)
     : IPhonePeRefundLinkService
 {
+    public Task<PhonePeRefundLink> CreateForSellerActivationAsync(Guid id,CancellationToken ct=default)
+        =>CreateAsync($"GD-S-{id:N}",null,null,"activation-full-refund",ct,id);
     public async Task<PhonePeRefundLink>
         CreateForGroupRefundAsync(
             Guid paymentRefundId,
@@ -61,7 +63,7 @@ public sealed class PhonePeRefundLinkService(
         Guid? paymentRefundId,
         Guid? instantOrderId,
         string idempotencyKey,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,Guid? sellerActivationId=null)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey) ||
             idempotencyKey.Length > 100 ||
@@ -168,6 +170,13 @@ public sealed class PhonePeRefundLinkService(
 
             amountMinor = refund.AmountMinor;
             reason = refund.Reason;
+        }
+        else if(sellerActivationId.HasValue)
+        {
+            var activation=await db.SellerActivations.AsNoTracking().SingleAsync(a=>a.Id==sellerActivationId,cancellationToken);
+            if(currentPayment.SellerActivationId!=activation.Id || currentPayment.PaymentOrderId!=null || currentPayment.InstantOrderId!=null || activation.State!=SellerActivationState.RefundRequired || activation.VerifiedAtUtc==null || activation.Source!=SellerActivationSource.Paid || activation.AmountMinor!=currentPayment.ExpectedAmountMinor)
+                throw new InvalidOperationException("Activation is not eligible for refund.");
+            amountMinor=activation.AmountMinor;reason="activation_payment_refund";
         }
         else
         {

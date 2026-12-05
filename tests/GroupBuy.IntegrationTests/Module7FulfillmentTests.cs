@@ -233,7 +233,7 @@ public partial class BackendTests
         await using var scope=x.Factory.Services.CreateAsyncScope();
         var service=Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<Marketplace>(scope.ServiceProvider,db);
         var customerId=await db.PaymentOrders.Where(o=>o.Id==x.Order).Select(o=>o.CustomerId).SingleAsync();counter.Commands.Clear();
-        await service.Fulfillments(new(customerId,false,"module7-query"),"customer",new(1,1),null,null,null,null,default);
+        await service.Fulfillments(new(customerId!.Value,false,"module7-query"),"customer",new(1,1),null,null,null,null,default);
         Assert.Equal(2,counter.Commands.Count);Assert.DoesNotContain(counter.Commands,s=>s.Sql.Contains("TokenHash") || s.Sql.Contains("BackupCodeHash"));
     }
 

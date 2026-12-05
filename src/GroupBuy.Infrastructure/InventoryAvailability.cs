@@ -15,5 +15,9 @@ internal static class InventoryAvailability
             - (db.InstantOrders.Where(o => o.ProductVariantId == v.Id &&
                 (o.Status == InstantOrderStatus.PendingPayment && o.ExpiresAtUtc > now ||
                  o.Status == InstantOrderStatus.Paid || o.Status == InstantOrderStatus.ReadyForPickup))
-                .Sum(o => (decimal?)o.Quantity) ?? 0) });
+                .Sum(o => (decimal?)o.Quantity) ?? 0)
+            - (db.PaymentOrders.Where(o=>o.CapturedAtUtc==null && o.ExpiresAtUtc>now &&
+                (o.State==PaymentState.Creating || o.State==PaymentState.Pending || o.State==PaymentState.Authorized) &&
+                db.Campaigns.Any(c=>c.Id==o.CampaignId && c.ProductVariantId==v.Id && c.SellerMvpFixedPrice))
+                .Sum(o=>(decimal?)o.Quantity)??0) });
 }

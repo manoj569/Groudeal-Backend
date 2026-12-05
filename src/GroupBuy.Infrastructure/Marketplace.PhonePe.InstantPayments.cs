@@ -183,7 +183,7 @@ public sealed partial class Marketplace
 
                         await FreeInventory(
                             order.ProductVariantId,
-                            token) >= 0;
+                            token) >= 0 && await CommercialOrderIntegrity.Eligible(db, order, now, token);
                 }
 
                 // Recheck the hold after eligibility queries.
@@ -205,6 +205,7 @@ public sealed partial class Marketplace
                         "InstantPaymentCaptured",
                         order);
                     Notify(order.CustomerId, NotificationType.InstantPaymentCaptured, order.Id);
+                    if (order.SourceKind == DirectOrderSource.Demand) Notify(seller.OwnerUserId, NotificationType.CommercialSellerPaid, order.Id);
                 }
                 else
                 {

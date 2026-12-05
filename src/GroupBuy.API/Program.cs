@@ -103,7 +103,7 @@ builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, context, ct
 }));
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 if (origins.Any(x => x.Contains('*') || !Uri.TryCreate(x, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != "" || uri.UserInfo != "" || x.EndsWith('/') || (!builder.Environment.IsDevelopment() && uri.Scheme != "https"))) throw new InvalidOperationException("CORS requires explicit valid origins.");
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => { if (origins.Length > 0) p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod(); }));
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => { if (origins.Length > 0) p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Idempotency-Replayed"); }));
 builder.Services.AddRateLimiter(o => {
     o.RejectionStatusCode = 429;
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(c => RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new() { PermitLimit = 300, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
@@ -146,6 +146,7 @@ app.Use(async (context, next) => {
     }
 });
 app.UseCors(); app.UseAuthentication(); app.UseRateLimiter(); app.UseAuthorization();
+app.UseSellerMvpPolicy();
 if(localDevelopmentOperation is not null)app.Use(async(c,next)=> {
     if(c.Connection.RemoteIpAddress is not {} ip || !System.Net.IPAddress.IsLoopback(ip)){c.Response.StatusCode=403;return;}
     c.Response.Headers["X-Groudeal-Environment"]="isolated-synthetic-development";
@@ -159,6 +160,10 @@ app.MapCustomerProfile();
 app.MapSellerCommerce();
 app.MapInstantPricing();
 app.MapInstantOrders();
+app.MapCommercial();
+app.MapSellerMvp();
+app.MapCustomerMvp();
+app.MapAdminMvp();
 app.MapPhonePeWebhooks();
 app.MapPhaseOne();
 app.MapGroupDeals();

@@ -44,6 +44,8 @@ public sealed class PhonePeRefundDispatchWorker(
             .OrderBy(o => o.CreatedAt).Take(10).Select(o => o.Id).ToListAsync(ct);
         foreach (var id in groups) await RunItemAsync(async (s, token) => { await s.GetRequiredService<IPhonePeRefundLinkService>().CreateForGroupRefundAsync(id, token); }, ct);
         foreach (var id in instant) await RunItemAsync(async (s, token) => { await s.GetRequiredService<IPhonePeRefundLinkService>().CreateForInstantRefundAsync(id, "instant-full-refund", token); }, ct);
+        var activations=await db.SellerActivations.AsNoTracking().Where(a=>a.State==SellerActivationState.RefundRequired && a.VerifiedAtUtc!=null && payments.Any(p=>p.SellerActivationId==a.Id && !db.PhonePeRefundLinks.Any(r=>r.PhonePePaymentLinkId==p.Id))).OrderBy(a=>a.CreatedAt).Take(10).Select(a=>a.Id).ToArrayAsync(ct);
+        foreach(var id in activations)await RunItemAsync(async(s,token)=>{await s.GetRequiredService<IPhonePeRefundLinkService>().CreateForSellerActivationAsync(id,token);},ct);
         var ready = await db.PhonePeRefundLinks.AsNoTracking().Where(r => r.Status == PhonePeRefundLinkStatus.Created && payments.Any(p => p.Id == r.PhonePePaymentLinkId))
             .OrderBy(r => r.CreatedAtUtc).Take(20).Select(r => r.Id).ToListAsync(ct);
         foreach (var id in ready) await RunItemAsync((s, token) => DispatchAsync(s, id, token), ct);
@@ -71,6 +73,7 @@ public sealed class PhonePeRefundDispatchWorker(
         {
             if (!await db.PaymentRefunds.AnyAsync(r => r.Id == rid && r.PaymentOrderId == payment.PaymentOrderId && r.State == RefundState.Pending && r.AmountMinor == refund.AmountMinor && db.PaymentOrders.Any(o => o.Id == r.PaymentOrderId && o.Provider == "phonepe" && o.CapturedAtUtc != null && o.ProviderOrderId == payment.ProviderOrderId && o.MaximumAmountMinor == payment.ExpectedAmountMinor && r.AmountMinor <= o.MaximumAmountMinor - o.RefundedMinor), ct)) throw new InvalidOperationException("Group refund is not eligible.");
         }
+        else if(payment.SellerActivationId is {} activationId){if(refund.Reason!="activation_payment_refund" || refund.AmountMinor!=payment.ExpectedAmountMinor || !await db.SellerActivations.AnyAsync(a=>a.Id==activationId && a.Source==SellerActivationSource.Paid && a.State==SellerActivationState.RefundRequired && a.VerifiedAtUtc!=null && a.AmountMinor==refund.AmountMinor,ct))throw new InvalidOperationException("Activation refund is not eligible.");}
         else if (!await db.InstantOrders.AnyAsync(o => o.Id == payment.InstantOrderId && o.Status == InstantOrderStatus.RefundPending && o.PaidAtUtc != null && o.Currency == "INR", ct) || refund.AmountMinor != payment.ExpectedAmountMinor) throw new InvalidOperationException("Instant refund is not eligible.");
         // Persist dispatch intent. Pending is deliberately never automatically sent again.
         var acquired = await db.PhonePeRefundLinks.Where(r => r.Id == id && r.Status == PhonePeRefundLinkStatus.Created && r.ProviderRefundId == null)

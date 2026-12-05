@@ -14,6 +14,8 @@ public sealed class PhonePePaymentLinkService(
     : IPhonePePaymentLinkService
 {
     private const string ProviderName = "phonepe";
+    public Task<PhonePePaymentLink> CreateForSellerActivationAsync(Guid id,CancellationToken ct=default)
+        => CreateAsync(id,false,ct,true);
 
     public Task<PhonePePaymentLink> CreateForInstantOrderAsync(
         Guid instantOrderId,
@@ -38,7 +40,7 @@ public sealed class PhonePePaymentLinkService(
     private async Task<PhonePePaymentLink> CreateAsync(
         Guid localOrderId,
         bool isInstant,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool isActivation=false)
     {
         if (localOrderId == Guid.Empty)
         {
@@ -58,7 +60,7 @@ public sealed class PhonePePaymentLinkService(
             await db.Database.BeginTransactionAsync(
                 cancellationToken);
 
-        var merchantOrderId = isInstant
+        var merchantOrderId = isActivation ? $"GD-S-{localOrderId:N}" : isInstant
             ? $"GD-I-{localOrderId:N}"
             : $"GD-G-{localOrderId:N}";
 
@@ -73,7 +75,7 @@ public sealed class PhonePePaymentLinkService(
         var existing = await db.PhonePePaymentLinks
             .AsNoTracking()
             .SingleOrDefaultAsync(
-                x => isInstant
+                x => isActivation ? x.SellerActivationId==localOrderId : isInstant
                     ? x.InstantOrderId == localOrderId
                     : x.PaymentOrderId == localOrderId,
                 cancellationToken);
@@ -98,7 +100,14 @@ public sealed class PhonePePaymentLinkService(
 
         var now = clock.GetUtcNow();
 
-        if (isInstant)
+        if(isActivation)
+        {
+            var activation=await db.SellerActivations.AsNoTracking().SingleOrDefaultAsync(a=>a.Id==localOrderId,cancellationToken)??throw new InvalidOperationException("Activation not found.");
+            if(activation.State!=SellerActivationState.PendingPayment || activation.Source!=SellerActivationSource.Paid || activation.PaymentExpiresAtUtc<=now)
+                throw new InvalidOperationException("Activation payment is unavailable.");
+            amountMinor=activation.AmountMinor;
+        }
+        else if (isInstant)
         {
             var order = await db.Set<InstantOrder>()
                 .AsNoTracking()
@@ -166,7 +175,8 @@ public sealed class PhonePePaymentLinkService(
                 ? localOrderId
                 : null,
 
-            PaymentOrderId = isInstant
+            SellerActivationId = isActivation?localOrderId:null,
+            PaymentOrderId = isInstant || isActivation
                 ? null
                 : localOrderId,
 

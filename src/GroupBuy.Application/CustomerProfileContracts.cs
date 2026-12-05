@@ -48,7 +48,11 @@ public record SupportTicketResponse(
     SupportTicketStatus Status,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
-    DateTimeOffset? ResolvedAtUtc);
+    DateTimeOffset? ResolvedAtUtc)
+{
+    public string? OrderSource { get; init; }
+    public Guid? OrderId { get; init; }
+}
 
 public interface ICustomerProfile
 {

@@ -51,16 +51,28 @@ public sealed partial class Marketplace : ICheckout
     private async Task<CheckoutSelection> CheckoutSelectionFor(Actor actor, Seller seller, GroupBuyCampaign c,
         CheckoutQuoteRequest request, bool strict, CancellationToken ct)
     {
-        if (strict) _ = SupportedDealArea(c.ServiceArea);
+        if (strict && !(c.SellerMvpFixedPrice && request.FulfillmentMode==OrderFulfillmentMode.SellerPickup && c.ServiceArea.Length==0)) _ = SupportedDealArea(c.ServiceArea);
         if (strict)
         {
             CheckoutRequire(config.GetValue<bool>("Pilot:Enabled") && GroupPaymentsAvailable,"payments_unavailable","Payments are not activated.",503);
             CheckoutRequire(Enum.IsDefined(request.FulfillmentMode),"fulfillment_unavailable","Choose a supported fulfillment mode.",400);
         }
         var now = clock.GetUtcNow();
+        if (CustomerMvpMode)
+        {
+            RequireCustomerMvp();
+            CheckoutRequire(request.FulfillmentMode == OrderFulfillmentMode.SellerPickup, "delivery_not_operational", "New delivery is excluded from MVP Phase 1.", 503);
+            if (c.SellerMvpOfferId is {} offerId)
+                CheckoutRequire(await CustomerOffers().AnyAsync(o => o.Id == offerId, ct), "offer_unavailable", "Choose a current seller-authorized offer.", 409);
+        }
+        CheckoutRequire(!c.SellerMvpFixedPrice || db.SellerMvpMode,"feature_disabled","New seller fixed-price purchases require Seller MVP mode.",503);
+        await MvpNewSales(seller,"Groups",ct);await MvpQuantity(c.ProductVariantId,request.Quantity,ct);
+        if (c.SellerMvpFixedPrice && request.Quantity >= c.TargetQuantity) await MvpRequireFeature("Bulk", ct);
+        if(request.FulfillmentMode==OrderFulfillmentMode.SellerPickup)await MvpRequireFeature("Pickup",ct);
+        if(db.SellerMvpMode && !c.SellerMvpFixedPrice)await MvpRequireFeature("AdvancedTiers",ct);
         if (c.OriginatingDemandId is not null || !await PhysicalVariant(c.ProductVariantId,ct) || strict)
         {
-            if (!strict) _ = SupportedDealArea(c.ServiceArea);
+            if (!strict && !(c.SellerMvpFixedPrice && request.FulfillmentMode==OrderFulfillmentMode.SellerPickup && c.ServiceArea.Length==0)) _ = SupportedDealArea(c.ServiceArea);
             CheckoutRequire(!await db.PaymentOrders.AnyAsync(o => o.CampaignId == c.Id && o.CustomerId == actor.UserId &&
                 ((o.ReservationId != null && db.Reservations.Any(r => r.Id == o.ReservationId && r.Status == ReservationStatus.Active)) ||
                  ((o.State == PaymentState.Creating || o.State == PaymentState.Pending || o.State == PaymentState.Authorized) && o.ExpiresAtUtc > now)),ct),
@@ -72,7 +84,7 @@ public sealed partial class Marketplace : ICheckout
         try { await CheckOperationalResources(seller,c,ct); }
         catch (BusinessException e) when (strict && e.StatusCode == 409)
         { throw new BusinessException(409,"deal_unavailable","Seller, catalog package, or fulfillment location is unavailable."); }
-        var area = Area(c.ServiceArea);
+        var area = c.SellerMvpFixedPrice && request.FulfillmentMode==OrderFulfillmentMode.SellerPickup && c.ServiceArea.Length==0?null:Area(c.ServiceArea);
         var package = await (from v in db.Variants join p in db.Products on v.ProductId equals p.Id
             where v.Id == c.ProductVariantId select new CheckoutPackage(p.Id,v.Id,p.Name,v.VariantName,
                 (GroupDealType)p.ProductType,v.UnitOfMeasure,v.UnitQuantity)).SingleAsync(ct);
@@ -82,15 +94,18 @@ public sealed partial class Marketplace : ICheckout
         var holds = await db.PaymentOrders.Where(o => o.CampaignId == c.Id &&
             (o.State == PaymentState.Creating || o.State == PaymentState.Pending || o.State == PaymentState.Authorized) && o.ExpiresAtUtc > now)
             .SumAsync(o => (decimal?)o.Quantity,ct) ?? 0;
-        var available = Math.Min(c.TargetQuantity,c.CommittedQuantity) - c.ReservedQuantity - holds;
+        var available = c.SellerMvpFixedPrice?await FreeInventory(c.ProductVariantId,ct):Math.Min(c.TargetQuantity,c.CommittedQuantity) - c.ReservedQuantity - holds;
+        if(c.SellerMvpFixedPrice){CheckoutRequire(c.Status==CampaignStatus.Open,"deal_unavailable","Confirmed groups do not accept additional participants.");if(c.ReservedQuantity==0 && request.Quantity>=c.TargetQuantity)await MvpRequireFeature("Bulk",ct);}
         CheckoutRequire(available >= request.Quantity,"capacity_unavailable","Campaign capacity is unavailable.");
         CheckoutRequire(package.Type == GroupDealType.Product || request.FulfillmentMode == OrderFulfillmentMode.SellerPickup,
             "fulfillment_unavailable","Service and membership entitlements use seller redemption.",400);
         long fee = 0;
         if (request.FulfillmentMode == OrderFulfillmentMode.FounderDelivery)
         {
+            await MvpRequireFeature("GroudealDelivery",ct);
+            CheckoutRequire(!db.SellerMvpMode,"delivery_not_operational","Delivery requires the approved service-area, assignment and time-slot integration before new Seller MVP delivery checkout can open.",503);
             var a = request.Address;
-            CheckoutRequire(a is not null && a.ServiceArea == c.ServiceArea && area.PostalCodes.Contains(a.PostalCode)
+            CheckoutRequire(a is not null && a.ServiceArea == c.ServiceArea && area!=null && area.PostalCodes.Contains(a.PostalCode)
                 && a.Recipient is { Length: >= 1 and <= 100 } && !string.IsNullOrWhiteSpace(a.Recipient)
                 && a.Phone is { Length: >= 8 and <= 16 } && Regex.IsMatch(a.Phone,"^\\+?[0-9]{8,15}$",RegexOptions.CultureInvariant)
                 && a.Address is { Length: >= 5 and <= 500 } && !string.IsNullOrWhiteSpace(a.Address) && (a.Landmark?.Length ?? 0) <= 200,
@@ -108,10 +123,12 @@ public sealed partial class Marketplace : ICheckout
         CheckoutRequire(!PhonePeGroupSelected || maximumAmount >= 100,"unsupported_payment_amount","Minimum payment is INR 1.",400);
         TierPricing.ValidateRefundability(maximumAmount,tiers.Select(t => checked(TierPricing.Minor(t.UnitPrice * request.Quantity) + fee)),GroupMinimumRefundMinor);
         var progress = GroupDealRules.Progress(tiers,c.ReservedQuantity);
-        var fingerprint = Digest(JsonSerializer.Serialize(new { c.SellerId,c.ProductVariantId,c.SellerLocationId,c.Title,c.Description,
+        var listingTerms = db.SellerMvpMode ? await db.SellerVariantPolicies.AsNoTracking().Where(p => p.VariantId == c.ProductVariantId)
+            .Select(p => new { p.Version, p.MinimumQuantity, p.QuantityIncrement, p.Grade, p.Quality, p.Storage, p.ExpiresAtUtc, p.PickupEnabled }).SingleOrDefaultAsync(ct) : null;
+        var fingerprint = Digest(JsonSerializer.Serialize(new { listingTerms, c.SellerId,c.ProductVariantId,c.SellerLocationId,c.Title,c.Description,
             c.ReferenceUnitPrice,c.MinimumReservationQuantity,c.MaximumReservationQuantity,c.TargetQuantity,c.StartsAtUtc,c.ExpiresAtUtc,
             c.ServiceArea,c.OfferTerms,c.NearTargetQuantity,c.NearTargetAccepted,package,tiers,progress.CurrentTier,fee,
-            postalCodes = area.PostalCodes.Order(StringComparer.Ordinal).ToArray(),Provider = GroupPaymentProvider, CheckoutKeyId = GroupCheckoutKey, MinimumRefundMinor = GroupMinimumRefundMinor }));
+            postalCodes = area?.PostalCodes.Order(StringComparer.Ordinal).ToArray()??[],Provider = GroupPaymentProvider, CheckoutKeyId = GroupCheckoutKey, MinimumRefundMinor = GroupMinimumRefundMinor }));
         return new(package,tiers,progress,progress.CurrentTier?.UnitPrice ?? maximumPrice,maximumPrice,fee,maximumAmount,available,fingerprint);
     }
 

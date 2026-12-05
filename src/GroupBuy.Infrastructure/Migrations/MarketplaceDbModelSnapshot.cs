@@ -241,6 +241,10 @@ namespace GroupBuy.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<long>("AdminVisibilityVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -286,6 +290,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000001"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = true,
@@ -296,6 +301,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000002"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = true,
@@ -307,6 +313,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000003"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = true,
@@ -318,6 +325,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000004"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = true,
@@ -329,6 +337,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000005"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = true,
@@ -340,6 +349,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000006"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = true,
@@ -351,6 +361,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000007"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = true,
@@ -362,6 +373,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000008"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = false,
@@ -372,6 +384,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000009"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = false,
@@ -382,6 +395,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000010"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = false,
@@ -392,6 +406,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000011"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = false,
@@ -402,6 +417,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000012"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = false,
@@ -412,6 +428,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("10000000-0000-0000-0000-000000000013"),
+                            AdminVisibilityVersion = 0L,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Description = "",
                             IsActive = false,
@@ -419,6 +436,609 @@ namespace GroupBuy.Infrastructure.Migrations
                             Slug = "real-estate",
                             SortOrder = 12
                         });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialAvailabilityWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AcceptFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("AcceptUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("AttestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("CapacityQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("FulfillFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("FulfillUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PreparationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ValidUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SellerId", "LocationId");
+
+                    b.HasIndex("SellerId", "VariantId", "LocationId", "FulfillFromUtc");
+
+                    b.ToTable("commercial_availability_windows", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_window", "\"CapacityQuantity\" >= 0 AND \"CapacityQuantity\" <= 1000000 AND \"PreparationMinutes\" BETWEEN 0 AND 1440 AND \"AcceptUntilUtc\" > \"AcceptFromUtc\" AND \"FulfillUntilUtc\" > \"FulfillFromUtc\" AND \"ValidUntilUtc\" >= \"AcceptUntilUtc\" AND \"Version\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialCommandReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("ResultId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId", "CreatedAtUtc");
+
+                    b.HasIndex("ActorUserId", "Operation", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.ToTable("commercial_command_receipts", (string)null);
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialDemand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CommunityDemandId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CurrentRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastMatchedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ManualDeadlineUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MatchingState")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OutcomeJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommunityDemandId");
+
+                    b.HasIndex("CustomerId", "CreatedAt");
+
+                    b.HasIndex("State", "ExpiresAtUtc");
+
+                    b.ToTable("commercial_demands", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_demand", "\"State\" BETWEEN 0 AND 4 AND \"Version\" >= 1 AND \"RevisionNumber\" >= 1 AND \"MatchingState\" BETWEEN 0 AND 4");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialDemandRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BrandPreference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("FulfillmentPreference")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("NotifyBeforeExpiry")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NotifyWhenAvailable")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PrivateCiphertext")
+                        .IsRequired()
+                        .HasMaxLength(12000)
+                        .HasColumnType("character varying(12000)");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProductVariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<int?>("RadiusKm")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("RequiredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ServiceArea")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("SpecificationJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Unit")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("UnitQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("DefinitionId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("ProductVariantId");
+
+                    b.HasIndex("DemandId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("commercial_demand_revisions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_demand_revision", "\"Quantity\" > 0 AND \"Quantity\" <= 1000000 AND \"UnitQuantity\" > 0 AND \"Unit\" BETWEEN 0 AND 7 AND (\"Unit\" NOT IN (2,3,6,7) OR \"Quantity\" = trunc(\"Quantity\")) AND (\"RadiusKm\" IS NULL OR \"RadiusKm\" IN (1,2,5,10)) AND (\"FulfillmentPreference\" IS NULL OR \"FulfillmentPreference\" IN (0,1))");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialPricingRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorizedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("EffectiveFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EffectiveUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("PricesIncludeApplicableTaxes")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("QuoteTtlMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SlabsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorizedByUserId");
+
+                    b.HasIndex("RuleId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("commercial_pricing_revisions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_pricing_revision", "\"Number\" >= 1 AND \"PricesIncludeApplicableTaxes\" AND \"QuoteTtlMinutes\" BETWEEN 10 AND 60 AND (\"EffectiveUntilUtc\" IS NULL OR \"EffectiveUntilUtc\" > \"EffectiveFromUtc\")");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialPricingRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CurrentRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefinitionId");
+
+                    b.HasIndex("SellerId", "VariantId");
+
+                    b.HasIndex("SellerId", "LocationId", "VariantId", "DefinitionId")
+                        .IsUnique();
+
+                    b.ToTable("commercial_pricing_rules", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_pricing_rule", "\"Version\" >= 1 AND \"RevisionNumber\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialProductDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Brand")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SpecificationDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("SpecificationJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Unit")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("UnitQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("CategoryId", "IsActive", "Title");
+
+                    b.ToTable("commercial_products", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_product", "\"UnitQuantity\" > 0 AND \"Unit\" BETWEEN 0 AND 7 AND \"Version\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialQuotation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CurrentRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DemandRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SellerId", "CreatedAt");
+
+                    b.HasIndex("SellerId", "LocationId");
+
+                    b.HasIndex("SellerId", "VariantId");
+
+                    b.HasIndex("DemandRevisionId", "SellerId", "LocationId", "VariantId")
+                        .IsUnique();
+
+                    b.ToTable("commercial_quotations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_quote", "\"State\" BETWEEN 0 AND 4 AND \"Version\" >= 1 AND \"RevisionNumber\" >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialQuotationRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorizedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AvailabilityWindowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DemandRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("PricingRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("QuotationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TermsDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TermsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<long>("TotalMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UnitPriceGrossMinor")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorizedByUserId");
+
+                    b.HasIndex("AvailabilityWindowId");
+
+                    b.HasIndex("DemandRevisionId");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("PricingRevisionId");
+
+                    b.HasIndex("SellerId");
+
+                    b.HasIndex("QuotationId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("commercial_quotation_revisions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_commercial_quote_revision", "\"Quantity\" > 0 AND \"UnitPriceGrossMinor\" > 0 AND \"TotalMinor\" BETWEEN 100 AND 9007199254740991 AND \"ExpiresAtUtc\" > \"CreatedAtUtc\" AND \"Source\" IN (0,1) AND (\"Source\" <> 0 OR \"PricingRevisionId\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialSelection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DemandId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DemandRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("InstantOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("QuotationRevisionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DemandId")
+                        .IsUnique();
+
+                    b.HasIndex("InstantOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("QuotationRevisionId")
+                        .IsUnique();
+
+                    b.HasIndex("DemandId", "CustomerId");
+
+                    b.HasIndex("DemandRevisionId", "DemandId");
+
+                    b.HasIndex("InstantOrderId", "CustomerId", "SellerId");
+
+                    b.ToTable("commercial_selections", (string)null);
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.CustomerAddress", b =>
@@ -539,6 +1159,44 @@ namespace GroupBuy.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.CustomerMvpPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LocationCiphertext")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PreferredLanguage")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId")
+                        .IsUnique();
+
+                    b.ToTable("customer_mvp_preferences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_mvp_preference", "\"Version\">0 AND length(\"PreferredLanguage\") BETWEEN 2 AND 12");
+                        });
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.DiscoveryDemand", b =>
                 {
                     b.Property<Guid>("Id")
@@ -646,6 +1304,9 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("CustomerCreatedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("DecisionActorId")
                         .HasColumnType("uuid");
 
@@ -751,6 +1412,15 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.Property<Guid>("SellerLocationId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("SellerMvpFixedPrice")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("SellerMvpFulfillByUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SellerMvpOfferId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ServiceArea")
                         .IsRequired()
                         .HasMaxLength(80)
@@ -791,6 +1461,8 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasIndex("DecisionActorId");
 
+                    b.HasIndex("SellerMvpOfferId");
+
                     b.HasIndex("OriginatingDemandId", "ServiceArea");
 
                     b.HasIndex("SellerId", "Id");
@@ -803,21 +1475,25 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasIndex("Status", "PickupDeadlineUtc");
 
+                    b.HasIndex("CustomerCreatedByUserId", "SellerMvpOfferId", "Status");
+
                     b.HasIndex("OriginatingDemandId", "Status", "Id");
 
                     b.HasIndex("Status", "ExpiresAtUtc", "Id");
 
                     b.ToTable("group_buy_campaigns", null, t =>
                         {
-                            t.HasCheckConstraint("ck_campaign_capacity", "\"TargetQuantity\" > 0 AND \"ReservedQuantity\" >= 0 AND \"ReservedQuantity\" <= \"TargetQuantity\"");
+                            t.HasCheckConstraint("ck_campaign_capacity", "\"TargetQuantity\" > 0 AND \"ReservedQuantity\" >= 0 AND (\"ReservedQuantity\" <= \"TargetQuantity\" OR \"SellerMvpFixedPrice\")");
 
-                            t.HasCheckConstraint("ck_campaign_commitments", "\"CommittedQuantity\" >= 0 AND \"FulfilledQuantity\" >= 0 AND \"CommittedQuantity\" + \"FulfilledQuantity\" <= \"TargetQuantity\" AND \"WorkerFailureCount\" >= 0");
+                            t.HasCheckConstraint("ck_campaign_commitments", "\"CommittedQuantity\" >= 0 AND \"FulfilledQuantity\" >= 0 AND (\"CommittedQuantity\" + \"FulfilledQuantity\" <= \"TargetQuantity\" OR \"SellerMvpFixedPrice\") AND \"WorkerFailureCount\" >= 0");
 
                             t.HasCheckConstraint("ck_campaign_dates", "\"ExpiresAtUtc\" > \"StartsAtUtc\"");
 
-                            t.HasCheckConstraint("ck_campaign_limits", "\"MinimumReservationQuantity\" > 0 AND \"MaximumReservationQuantity\" >= \"MinimumReservationQuantity\" AND \"MaximumReservationQuantity\" <= \"TargetQuantity\"");
+                            t.HasCheckConstraint("ck_campaign_limits", "\"MinimumReservationQuantity\" > 0 AND \"MaximumReservationQuantity\" >= \"MinimumReservationQuantity\" AND (\"MaximumReservationQuantity\" <= \"TargetQuantity\" OR \"SellerMvpFixedPrice\")");
 
                             t.HasCheckConstraint("ck_campaign_prices", "\"GroupUnitPrice\" > 0 AND \"ReferenceUnitPrice\" >= \"GroupUnitPrice\"");
+
+                            t.HasCheckConstraint("ck_customer_group_origin", "(\"SellerMvpOfferId\" IS NULL AND \"CustomerCreatedByUserId\" IS NULL) OR (\"SellerMvpOfferId\" IS NOT NULL AND \"CustomerCreatedByUserId\" IS NOT NULL AND \"SellerMvpFixedPrice\" AND \"SellerMvpOfferId\"<>\"Id\")");
 
                             t.HasCheckConstraint("ck_phase_one_campaign", "\"ExtensionCount\" BETWEEN 0 AND 1 AND (\"FinalUnitPrice\" IS NULL OR \"FinalUnitPrice\" > 0)");
                         });
@@ -838,7 +1514,7 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("CustomerUserId")
+                    b.Property<Guid?>("CustomerUserId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("IdempotencyKey")
@@ -887,8 +1563,14 @@ namespace GroupBuy.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AvailabilityWindowId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("CancelledAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CommercialDemandId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -938,6 +1620,9 @@ namespace GroupBuy.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTimeOffset?>("PreparationStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("ProductVariantId")
                         .HasColumnType("uuid");
 
@@ -945,7 +1630,13 @@ namespace GroupBuy.Infrastructure.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("numeric(18,3)");
 
+                    b.Property<Guid?>("QuotationRevisionId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset?>("ReadyAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RequiredAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("SellerId")
@@ -953,6 +1644,11 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.Property<Guid>("SellerLocationId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("SourceKind")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -970,6 +1666,12 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CommercialDemandId")
+                        .IsUnique();
+
+                    b.HasIndex("QuotationRevisionId")
+                        .IsUnique();
+
                     b.HasIndex("CustomerId", "CreatedAt");
 
                     b.HasIndex("CustomerId", "IdempotencyKey")
@@ -979,12 +1681,16 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasIndex("SellerId", "SellerLocationId");
 
+                    b.HasIndex("AvailabilityWindowId", "Status", "ExpiresAtUtc");
+
                     b.HasIndex("ProductVariantId", "Status", "ExpiresAtUtc");
 
                     b.HasIndex("SellerId", "Status", "CreatedAt");
 
                     b.ToTable("instant_orders", null, t =>
                         {
+                            t.HasCheckConstraint("ck_commercial_order_source", "(\"SourceKind\" = 0 AND \"CommercialDemandId\" IS NULL AND \"QuotationRevisionId\" IS NULL AND \"AvailabilityWindowId\" IS NULL) OR (\"SourceKind\" = 1 AND \"CommercialDemandId\" IS NOT NULL AND \"QuotationRevisionId\" IS NOT NULL AND \"AvailabilityWindowId\" IS NOT NULL AND \"RequiredAtUtc\" IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_instant_order_amount", "\"UnitPriceSnapshot\" > 0 AND \"TotalAmount\" > 0");
 
                             t.HasCheckConstraint("ck_instant_order_quantity", "\"Quantity\" > 0");
@@ -1067,6 +1773,61 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.ToTable("inventory", null, t =>
                         {
                             t.HasCheckConstraint("ck_inventory_available", "\"AvailableQuantity\" BETWEEN 0 AND 1000000 AND \"Version\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.InventoryMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AfterQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<decimal>("BeforeQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("Delta")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("ReferenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("SellerId", "VariantId");
+
+                    b.HasIndex("SellerId", "CreatedAtUtc", "Id");
+
+                    b.ToTable("inventory_movements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inventory_movement", "\"AfterQuantity\"=\"BeforeQuantity\"+\"Delta\" AND \"AfterQuantity\">=0");
                         });
                 });
 
@@ -1182,7 +1943,7 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("CustomerId")
+                    b.Property<Guid?>("CustomerId")
                         .HasColumnType("uuid");
 
                     b.Property<long>("DeliveryFeeMinor")
@@ -1323,7 +2084,7 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.ToTable("payment_refunds", null, t =>
                         {
-                            t.HasCheckConstraint("ck_refund_values", "\"AmountMinor\" > 0 AND \"Attempts\" >= 0 AND \"State\" BETWEEN 0 AND 3");
+                            t.HasCheckConstraint("ck_refund_values", "\"AmountMinor\" > 0 AND \"Attempts\" >= 0 AND \"State\" BETWEEN 0 AND 4");
                         });
                 });
 
@@ -1441,12 +2202,18 @@ namespace GroupBuy.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<Guid?>("SellerActivationId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("InstantOrderId")
                         .IsUnique();
 
                     b.HasIndex("PaymentOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("SellerActivationId")
                         .IsUnique();
 
                     b.HasIndex("CheckoutState", "CheckoutExpiresAtUtc");
@@ -1477,7 +2244,7 @@ namespace GroupBuy.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_phonepe_link_initiation_started", "\"CheckoutState\" NOT IN (1, 2, 3)\r\nOR\r\n\"InitiationStartedAtUtc\" IS NOT NULL");
 
-                            t.HasCheckConstraint("ck_phonepe_link_order_type", "(\r\n    (\"PaymentOrderId\" IS NOT NULL AND\r\n     \"InstantOrderId\" IS NULL)\r\n    OR\r\n    (\"PaymentOrderId\" IS NULL AND\r\n     \"InstantOrderId\" IS NOT NULL)\r\n)");
+                            t.HasCheckConstraint("ck_phonepe_link_order_type", "(\r\n    (\"PaymentOrderId\" IS NOT NULL AND\r\n     \"InstantOrderId\" IS NULL AND \"SellerActivationId\" IS NULL)\r\n    OR\r\n    (\"PaymentOrderId\" IS NULL AND\r\n     \"InstantOrderId\" IS NOT NULL AND \"SellerActivationId\" IS NULL)\r\n    OR (\"PaymentOrderId\" IS NULL AND \"InstantOrderId\" IS NULL AND \"SellerActivationId\" IS NOT NULL)\r\n)");
 
                             t.HasCheckConstraint("ck_phonepe_link_provider_creation", "(\"ProviderOrderId\" IS NULL) =\r\n(\"ProviderOrderCreatedAtUtc\" IS NULL)");
 
@@ -1671,7 +2438,7 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("CustomerUserId")
+                    b.Property<Guid?>("CustomerUserId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("DeadlineUtc")
@@ -1722,7 +2489,7 @@ namespace GroupBuy.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_pickup_collected", "(\"Status\" = 2) = (\"CollectedAtUtc\" IS NOT NULL AND \"CollectedByUserId\" IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_pickup_status", "\"Status\" BETWEEN 0 AND 4 AND \"PaymentPolicy\" IN (0, 1) AND \"FailedAttempts\" >= 0");
+                            t.HasCheckConstraint("ck_pickup_status", "\"Status\" BETWEEN 0 AND 4 AND \"PaymentPolicy\" IN (0, 1, 2) AND \"FailedAttempts\" >= 0");
                         });
                 });
 
@@ -1784,6 +2551,23 @@ namespace GroupBuy.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("AdminModeratedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AdminModeratedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdminModerationReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<long>("AdminModerationVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("AdminSaleBlocked")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid");
 
@@ -1819,6 +2603,8 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AdminModeratedByUserId");
+
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("SellerId", "Slug")
@@ -1828,6 +2614,8 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.ToTable("products", null, t =>
                         {
+                            t.HasCheckConstraint("ck_admin_product_moderation", "\"AdminModerationVersion\">=0");
+
                             t.HasCheckConstraint("ck_product_type", "\"ProductType\" BETWEEN 0 AND 2");
                         });
                 });
@@ -1962,6 +2750,25 @@ namespace GroupBuy.Infrastructure.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<bool>("CommercialEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("CommercialEvidenceReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset?>("CommercialReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CommercialReviewedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("CommercialVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<string>("ContactEmail")
                         .IsRequired()
                         .HasMaxLength(4000)
@@ -2012,6 +2819,8 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CommercialReviewedByUserId");
+
                     b.HasIndex("OwnerUserId")
                         .IsUnique();
 
@@ -2021,8 +2830,192 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.ToTable("sellers", null, t =>
                         {
+                            t.HasCheckConstraint("ck_commercial_activation", "NOT \"CommercialEnabled\" OR (\"CommercialReviewedAtUtc\" IS NOT NULL AND \"CommercialReviewedByUserId\" IS NOT NULL AND COALESCE(length(\"CommercialEvidenceReference\"), 0) > 0)");
+
                             t.HasCheckConstraint("ck_seller_trade_type", "\"TradeType\" IN (0, 1)");
                         });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerActivation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("EndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("PaymentExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReviewReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("VerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestedByUserId");
+
+                    b.HasIndex("SellerId", "State", "EndsAtUtc");
+
+                    b.ToTable("seller_activations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_seller_activation", "\"Source\" BETWEEN 0 AND 2 AND \"State\" BETWEEN 0 AND 4 AND \"AmountMinor\">=0 AND \"DurationMinutes\" BETWEEN 1 AND 44640 AND (\"State\"<>1 OR (\"VerifiedAtUtc\" IS NOT NULL AND \"StartsAtUtc\" IS NOT NULL AND \"EndsAtUtc\">\"StartsAtUtc\"))");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerCounterReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccessTokenCiphertext")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("AccessTokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Evidence")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("InstantOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PaymentOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PickupSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("PrivateReferenceCiphertext")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("UnitPriceMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccessTokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("CampaignId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("InstantOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("SellerId", "VariantId");
+
+                    b.ToTable("seller_counter_receipts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_counter_receipt", "\"Quantity\">0 AND \"UnitPriceMinor\">0 AND \"AmountMinor\">0 AND \"Evidence\" BETWEEN 0 AND 3 AND NOT(\"PaymentOrderId\" IS NOT NULL AND \"InstantOrderId\" IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerFeature", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("seller_mvp_features", (string)null);
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.SellerLocation", b =>
@@ -2049,6 +3042,20 @@ namespace GroupBuy.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
+
+                    b.Property<long>("CommercialVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("CoordinatesReviewedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CoordinatesVerificationDigest")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("CoordinatesVerifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -2079,11 +3086,304 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CoordinatesReviewedByUserId");
+
                     b.ToTable("seller_locations", null, t =>
                         {
+                            t.HasCheckConstraint("ck_commercial_coordinates", "\"CoordinatesVerifiedAtUtc\" IS NULL OR (\"Latitude\" IS NOT NULL AND \"Longitude\" IS NOT NULL AND COALESCE(length(\"CoordinatesVerificationDigest\"), 0) = 64 AND \"CoordinatesReviewedByUserId\" IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_location_latitude", "\"Latitude\" BETWEEN -90 AND 90");
 
                             t.HasCheckConstraint("ck_location_longitude", "\"Longitude\" BETWEEN -180 AND 180");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerMvpSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("DailyFeeMinor")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MaximumFulfillmentHours")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(168);
+
+                    b.Property<int>("MaximumGroupMinutes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(44640);
+
+                    b.Property<decimal>("MaximumPurchaseQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)")
+                        .HasDefaultValue(1000000m);
+
+                    b.Property<int>("TrialMinutes")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("seller_mvp_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_admin_mvp_limits", "\"MaximumPurchaseQuantity\">0 AND \"MaximumPurchaseQuantity\"<=1000000 AND \"MaximumGroupMinutes\" BETWEEN 1 AND 44640 AND \"MaximumFulfillmentHours\" BETWEEN 1 AND 168");
+
+                            t.HasCheckConstraint("ck_mvp_settings", "(\"DailyFeeMinor\"=0 OR \"DailyFeeMinor\" BETWEEN 100 AND 10000000) AND \"DurationMinutes\" BETWEEN 1 AND 44640 AND \"TrialMinutes\" BETWEEN 1 AND 44640 AND \"Version\">=0");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("9ced2347-204e-4c71-862d-c99eb093fab0"),
+                            DailyFeeMinor = 10000L,
+                            DurationMinutes = 1440,
+                            MaximumFulfillmentHours = 168,
+                            MaximumGroupMinutes = 44640,
+                            MaximumPurchaseQuantity = 1000000m,
+                            TrialMinutes = 1440,
+                            Version = 0L
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerShop", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BusinessType")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("GroudealDeliveryEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Mobility")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("OpenFromUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("OpenUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PreferredLanguage")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<int>("Publication")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReviewedEvidenceReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<bool>("SellerDeliveryEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("TermsAcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TermsVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VerificationCiphertext")
+                        .IsRequired()
+                        .HasMaxLength(16000)
+                        .HasColumnType("character varying(16000)");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SellerId")
+                        .IsUnique();
+
+                    b.ToTable("seller_mvp_shops", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_mvp_shop", "\"Version\">0 AND \"Mobility\" BETWEEN 0 AND 1 AND \"Publication\" BETWEEN 0 AND 4 AND (NOT \"IsOpen\" OR (\"OpenFromUtc\" IS NOT NULL AND \"OpenUntilUtc\">\"OpenFromUtc\"))");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerSupportIssue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DescriptionCiphertext")
+                        .IsRequired()
+                        .HasMaxLength(12000)
+                        .HasColumnType("character varying(12000)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SellerId", "CreatedAt");
+
+                    b.ToTable("seller_support_issues", (string)null);
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerVariantPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Grade")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("ManufacturedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("MinimumQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<bool>("PickupEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PrivateCostCiphertext")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("Publication")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Quality")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("QuantityIncrement")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<Guid>("SellerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Storage")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VariantId")
+                        .IsUnique();
+
+                    b.HasIndex("SellerId", "VariantId");
+
+                    b.ToTable("seller_variant_policies", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_seller_variant_policy", "\"Version\">0 AND \"Publication\" BETWEEN 0 AND 3 AND \"MinimumQuantity\">0 AND \"QuantityIncrement\">0 AND (\"ExpiresAtUtc\" IS NULL OR \"ManufacturedAtUtc\" IS NULL OR \"ExpiresAtUtc\">\"ManufacturedAtUtc\")");
+                        });
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SupportResponse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BodyCiphertext")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CustomerTicketId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Internal")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("SellerIssueId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuthorUserId");
+
+                    b.HasIndex("CustomerTicketId", "CreatedAtUtc");
+
+                    b.HasIndex("SellerIssueId", "CreatedAtUtc");
+
+                    b.ToTable("support_responses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_support_response_target", "(\"CustomerTicketId\" IS NOT NULL)::int + (\"SellerIssueId\" IS NOT NULL)::int = 1");
                         });
                 });
 
@@ -2109,6 +3409,13 @@ namespace GroupBuy.Infrastructure.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OrderSource")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<DateTimeOffset?>("ResolvedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2129,7 +3436,10 @@ namespace GroupBuy.Infrastructure.Migrations
 
                     b.HasIndex("Status", "CreatedAt", "Id");
 
-                    b.ToTable("support_tickets", (string)null);
+                    b.ToTable("support_tickets", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_customer_support_order", "(\"OrderId\" IS NULL AND \"OrderSource\" IS NULL) OR (\"OrderId\" IS NOT NULL AND \"OrderSource\" IS NOT NULL AND \"OrderSource\" IN ('GroupBuy','InstantBuy','Demand','LegacyReservation'))");
+                        });
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.User", b =>
@@ -2587,6 +3897,238 @@ namespace GroupBuy.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.CommercialAvailabilityWindow", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.SellerLocation", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "LocationId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "VariantId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialCommandReceipt", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialDemand", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.DiscoveryDemand", null)
+                        .WithMany()
+                        .HasForeignKey("CommunityDemandId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialDemandRevision", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialProductDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.CommercialDemand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("ProductVariantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialPricingRevision", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorizedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialPricingRule", null)
+                        .WithMany()
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialPricingRule", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.CommercialProductDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.SellerLocation", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "LocationId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "VariantId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialProductDefinition", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialQuotation", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.CommercialDemandRevision", null)
+                        .WithMany()
+                        .HasForeignKey("DemandRevisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.SellerLocation", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "LocationId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "VariantId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialQuotationRevision", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorizedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialAvailabilityWindow", null)
+                        .WithMany()
+                        .HasForeignKey("AvailabilityWindowId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialDemandRevision", null)
+                        .WithMany()
+                        .HasForeignKey("DemandRevisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialPricingRevision", null)
+                        .WithMany()
+                        .HasForeignKey("PricingRevisionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.CommercialQuotation", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.CommercialSelection", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.CommercialQuotationRevision", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationRevisionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialDemand", null)
+                        .WithMany()
+                        .HasForeignKey("DemandId", "CustomerId")
+                        .HasPrincipalKey("Id", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialDemandRevision", null)
+                        .WithMany()
+                        .HasForeignKey("DemandRevisionId", "DemandId")
+                        .HasPrincipalKey("Id", "DemandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.InstantOrder", null)
+                        .WithMany()
+                        .HasForeignKey("InstantOrderId", "CustomerId", "SellerId")
+                        .HasPrincipalKey("Id", "CustomerId", "SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.CustomerAddress", b =>
                 {
                     b.HasOne("GroupBuy.Domain.User", null)
@@ -2621,6 +4163,15 @@ namespace GroupBuy.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.CustomerMvpPreference", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.DiscoveryDemand", b =>
                 {
                     b.HasOne("GroupBuy.Domain.Category", null)
@@ -2643,6 +4194,11 @@ namespace GroupBuy.Infrastructure.Migrations
                 {
                     b.HasOne("GroupBuy.Domain.User", null)
                         .WithMany()
+                        .HasForeignKey("CustomerCreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
                         .HasForeignKey("DecisionActorId")
                         .OnDelete(DeleteBehavior.Restrict);
 
@@ -2651,6 +4207,11 @@ namespace GroupBuy.Infrastructure.Migrations
                         .HasForeignKey("SellerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.GroupBuyCampaign", null)
+                        .WithMany()
+                        .HasForeignKey("SellerMvpOfferId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("GroupBuy.Domain.DiscoveryDemand", null)
                         .WithMany()
@@ -2684,17 +4245,31 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.HasOne("GroupBuy.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("CustomerUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.InstantOrder", b =>
                 {
+                    b.HasOne("GroupBuy.Domain.CommercialAvailabilityWindow", null)
+                        .WithMany()
+                        .HasForeignKey("AvailabilityWindowId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.CommercialDemand", null)
+                        .WithMany()
+                        .HasForeignKey("CommercialDemandId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("GroupBuy.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.CommercialQuotationRevision", null)
+                        .WithMany()
+                        .HasForeignKey("QuotationRevisionId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("GroupBuy.Domain.Seller", null)
                         .WithMany()
@@ -2742,6 +4317,21 @@ namespace GroupBuy.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.InventoryMovement", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "VariantId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.OrderFulfillment", b =>
                 {
                     b.HasOne("GroupBuy.Domain.PaymentOrder", null)
@@ -2773,8 +4363,7 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.HasOne("GroupBuy.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("GroupBuy.Domain.GroupBuyReservation", null)
                         .WithMany()
@@ -2802,6 +4391,11 @@ namespace GroupBuy.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("PaymentOrderId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.SellerActivation", null)
+                        .WithMany()
+                        .HasForeignKey("SellerActivationId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.PhonePeRefundLink", b =>
@@ -2828,8 +4422,7 @@ namespace GroupBuy.Infrastructure.Migrations
                     b.HasOne("GroupBuy.Domain.User", null)
                         .WithMany()
                         .HasForeignKey("CustomerUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("GroupBuy.Domain.GroupBuyReservation", null)
                         .WithMany()
@@ -2847,6 +4440,11 @@ namespace GroupBuy.Infrastructure.Migrations
 
             modelBuilder.Entity("GroupBuy.Domain.Product", b =>
                 {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("AdminModeratedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("GroupBuy.Domain.Category", null)
                         .WithMany()
                         .HasForeignKey("CategoryId")
@@ -2884,6 +4482,11 @@ namespace GroupBuy.Infrastructure.Migrations
                 {
                     b.HasOne("GroupBuy.Domain.User", null)
                         .WithMany()
+                        .HasForeignKey("CommercialReviewedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
                         .HasForeignKey("OwnerUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -2894,13 +4497,116 @@ namespace GroupBuy.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("GroupBuy.Domain.SellerActivation", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerCounterReceipt", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.GroupBuyCampaign", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.InstantOrder", null)
+                        .WithMany()
+                        .HasForeignKey("InstantOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.PaymentOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "VariantId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GroupBuy.Domain.SellerLocation", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("CoordinatesReviewedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerShop", b =>
                 {
                     b.HasOne("GroupBuy.Domain.Seller", null)
                         .WithMany()
                         .HasForeignKey("SellerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerSupportIssue", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.Seller", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SellerVariantPolicy", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("SellerId", "VariantId")
+                        .HasPrincipalKey("SellerId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GroupBuy.Domain.SupportResponse", b =>
+                {
+                    b.HasOne("GroupBuy.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GroupBuy.Domain.SupportTicket", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerTicketId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GroupBuy.Domain.SellerSupportIssue", null)
+                        .WithMany()
+                        .HasForeignKey("SellerIssueId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GroupBuy.Domain.SupportTicket", b =>

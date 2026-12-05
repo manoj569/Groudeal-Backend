@@ -21,9 +21,17 @@ public record NotificationResponse(Guid Id, NotificationType Type, Guid EntityId
 {
     public string? ResourceType => Type is NotificationType.InstantPaymentCaptured or NotificationType.InstantPaymentFailed
         or NotificationType.InstantPickupReady or NotificationType.InstantPickupCompleted or NotificationType.InstantOrderCancelled
-        or NotificationType.InstantRefundCompleted ? "InstantOrder" : null;
+        or NotificationType.InstantRefundCompleted or NotificationType.CommercialSelected or NotificationType.CommercialSellerPaid ? "InstantOrder" : Type switch
+        {
+            NotificationType.CustomerRefundInitiated => "PaymentRefund",
+            NotificationType.CommercialDemandCreated => "CommercialDemand",
+            NotificationType.CommercialOpportunity or NotificationType.CommercialDemandExpired or NotificationType.CommercialNoQuotes => "CommercialDemandRevision",
+            NotificationType.CommercialQuotesAvailable or NotificationType.CommercialQuoteReceived or NotificationType.CommercialQuoteRevised or NotificationType.CommercialQuoteExpiring or NotificationType.CommercialQuoteExpired => "CommercialQuotationRevision",
+            _ => null
+        };
     public string? Description => Type switch
     {
+        NotificationType.CustomerRefundInitiated => "Your refund has been initiated. Open the order to follow its actual status.",
         NotificationType.InstantPaymentCaptured => "Payment confirmed. The seller will prepare your order.",
         NotificationType.InstantPaymentFailed => "Payment failed. Check your order before attempting another payment.",
         NotificationType.InstantPickupReady => "Your order is ready. Open your order to request a secure pickup pass.",

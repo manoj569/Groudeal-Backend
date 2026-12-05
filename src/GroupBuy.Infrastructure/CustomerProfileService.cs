@@ -27,7 +27,7 @@ public sealed class CustomerProfileService(MarketplaceDb db, TimeProvider clock,
     private CustomerAddressResponse Response(CustomerAddress a) => new(a.Id, a.Label, a.CustomLabel, a.IsDefault,
         JsonSerializer.Deserialize<DeliveryAddress>(Protector(a.CustomerId).Unprotect(a.AddressCiphertext))
             ?? throw new InvalidOperationException("Invalid protected address."), a.CreatedAt, a.UpdatedAt);
-    private static SupportTicketResponse Response(SupportTicket t) => new(t.Id, t.Category, t.Subject, t.Message, t.Status, t.CreatedAt, t.UpdatedAt, t.ResolvedAtUtc);
+    private static SupportTicketResponse Response(SupportTicket t) => new(t.Id, t.Category, t.Subject, t.Message, t.Status, t.CreatedAt, t.UpdatedAt, t.ResolvedAtUtc) { OrderId = t.OrderId, OrderSource = t.OrderSource };
     private static string Required(string? value, int max, string field)
     {
         var text = value?.Trim();

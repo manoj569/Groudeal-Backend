@@ -13,22 +13,27 @@ public sealed partial class Marketplace
     public async Task<TierCampaignResponse> Finalize(Actor? actor,Guid id,CancellationToken ct)
     {
         await using var tx=await db.Database.BeginTransactionAsync(ct);var(s,c)=await LockFinancialCampaign(id,ct);var now=clock.GetUtcNow();
+        var result=await FinalizeLocked(actor,s,c,now,ct);await tx.CommitAsync(ct);return result;
+    }
+    private async Task<TierCampaignResponse> FinalizeLocked(Actor? actor,Seller s,GroupBuyCampaign c,DateTimeOffset now,CancellationToken ct)
+    {
+        var id=c.Id;
         if(actor is not null)Require(actor.IsAdmin || s.OwnerUserId==actor.UserId,"Resource not found.",404);
-        if(c.FinalizedAtUtc is not null){await tx.CommitAsync(ct);return await TierDto(c,ct);}
+        if(c.FinalizedAtUtc is not null)return await TierDto(c,ct);
         // A cancellation or extension can invalidate a worker's due-list snapshot.
         // This is a no-op, not a failed job that consumes its bounded retry budget.
-        if(actor is null && (!FinancialOpen(c) || (c.ExpiresAtUtc>now && c.ReservedQuantity<c.TargetQuantity))){await tx.CommitAsync(ct);return await TierDto(c,ct);}
-        Require(FinancialOpen(c),"Campaign cannot be finalized.");Require(c.ExpiresAtUtc<=now || c.ReservedQuantity==c.TargetQuantity,"Early finalization requires full capacity.");
+        if(actor is null && (!FinancialOpen(c) || (c.ExpiresAtUtc>now && c.ReservedQuantity<c.TargetQuantity)))return await TierDto(c,ct);
+        Require(FinancialOpen(c),"Campaign cannot be finalized.");Require(c.ExpiresAtUtc<=now || (c.SellerMvpFixedPrice?c.ReservedQuantity>=c.TargetQuantity:c.ReservedQuantity==c.TargetQuantity),"Early finalization requires qualifying commitments.");
         // Pending holds never count toward a tier. A subsequent late capture is refunded.
         var tiers=await db.PriceTiers.Where(t=>t.CampaignId==id).OrderBy(t=>t.Quantity).ToListAsync(ct);var achieved=TierPricing.Achieved(tiers.Select(t=>(t.Quantity,t.UnitPrice)),c.ReservedQuantity);
         if(achieved is null && c.NearTargetAccepted && c.NearTargetQuantity<=c.ReservedQuantity)achieved=tiers[0].UnitPrice;
-        if(!Eligible(s) || !await db.UsersProfile.AnyAsync(u=>u.Id==s.OwnerUserId && u.Status==AccountStatus.Active,ct))achieved=null;
-        c.TransitionTo(CampaignStatus.Finalizing);c.FinalUnitPrice=achieved;c.FinalQuantity=c.ReservedQuantity;c.FinalizedAtUtc=now;c.TransitionTo(achieved is null?CampaignStatus.Failed:CampaignStatus.Successful);c.PickupDeadlineUtc=now.AddDays(2);c.UpdatedAt=now;
+        if(!OperationalSeller(s) || !await db.UsersProfile.AnyAsync(u=>u.Id==s.OwnerUserId && u.Status==AccountStatus.Active,ct))achieved=null;
+        c.TransitionTo(CampaignStatus.Finalizing);c.FinalUnitPrice=achieved;c.FinalQuantity=c.ReservedQuantity;c.FinalizedAtUtc=now;c.TransitionTo(achieved is null?CampaignStatus.Failed:CampaignStatus.Successful);c.PickupDeadlineUtc=c.SellerMvpFixedPrice?c.SellerMvpFulfillByUtc:now.AddDays(2);c.UpdatedAt=now;
         var orders=await db.PaymentOrders.Where(o=>o.CampaignId==id && o.ReservationId!=null && o.CapturedAtUtc!=null && o.FinalAmountMinor==null).ToListAsync(ct);
         var location=await db.Locations.SingleAsync(l=>l.Id==c.SellerLocationId,ct);
         var physical=await PhysicalVariant(c.ProductVariantId,ct);
         var pickupInstructions=$"Collect from {s.BusinessName}: {location.AddressLine1}, {location.AddressLine2}, {location.Area}, {location.City}, {location.State} {location.PostalCode}. Present your one-time pickup pass only at handover.";
-        var notified=new HashSet<Guid>();
+        var notified=new HashSet<Guid?>();
         foreach(var o in orders)
         {
             var r=await db.Reservations.SingleAsync(r=>r.Id==o.ReservationId,ct);if(r.Status!=ReservationStatus.Active)continue;
@@ -36,12 +41,12 @@ public sealed partial class Marketplace
             QueueRefund(o,achieved is null?"minimum_not_reached":"tier_difference",o.MaximumAmountMinor-o.FinalAmountMinor.Value);
             if(achieved is null){r.Status=ReservationStatus.Expired;if(notified.Add(o.CustomerId))Notify(o.CustomerId,NotificationType.PilotCampaignFailed,c.Id);continue;}
             r.UnitPriceSnapshot=achieved.Value;r.TotalPriceSnapshot=decimal.Round(achieved.Value*r.Quantity,2,MidpointRounding.AwayFromZero);
-            var pickup=new PickupRecord{ReservationId=r.Id,CampaignId=id,SellerId=c.SellerId,CustomerUserId=o.CustomerId,DeadlineUtc=c.PickupDeadlineUtc.Value,Status=PickupStatus.Pending,PaymentPolicy=PickupPaymentPolicy.VerifiedCapturedPayment,Instructions=physical && o.FulfillmentMode==OrderFulfillmentMode.SellerPickup ? pickupInstructions : ""};db.Pickups.Add(pickup);
-            db.OrderFulfillments.Add(new(){PaymentOrderId=o.Id,PickupId=pickup.Id,State=FulfillmentState.CampaignConfirmed});
+            var pickup=new PickupRecord{ReservationId=r.Id,CampaignId=id,SellerId=c.SellerId,CustomerUserId=o.CustomerId,DeadlineUtc=c.PickupDeadlineUtc!.Value,Status=PickupStatus.Pending,PaymentPolicy=o.Provider is "seller_cash" or "seller_upi"?PickupPaymentPolicy.SellerRecordedCollection:PickupPaymentPolicy.VerifiedCapturedPayment,Instructions=physical && o.FulfillmentMode==OrderFulfillmentMode.SellerPickup ? pickupInstructions : ""};db.Pickups.Add(pickup);
+            db.OrderFulfillments.Add(new(){PaymentOrderId=o.Id,PickupId=pickup.Id,State=FulfillmentState.CampaignConfirmed,ChoiceConfirmed=o.CustomerId==null && o.FulfillmentMode==OrderFulfillmentMode.SellerPickup});
             if(notified.Add(o.CustomerId))Notify(o.CustomerId,NotificationType.PilotCampaignFinalized,c.Id);
         }
         if(achieved is null){c.CommittedQuantity=0;c.ReservedQuantity=0;}else c.CommittedQuantity=c.ReservedQuantity;
-        Audit(actor,achieved is null?"TierCampaignFailed":"TierCampaignFinalized",c);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return await TierDto(c,ct);
+        Audit(actor,achieved is null?"TierCampaignFailed":"TierCampaignFinalized",c);await db.SaveChangesAsync(ct);return await TierDto(c,ct);
     }
     public async Task<TierCampaignResponse> Rescue(Actor actor,Guid id,RescueRequest request,CancellationToken ct)
     {
@@ -62,7 +67,7 @@ public sealed partial class Marketplace
     {
         var f=await db.OrderFulfillments.SingleOrDefaultAsync(x=>x.Id==id,ct)??throw Missing();var o=await db.PaymentOrders.SingleAsync(x=>x.Id==f.PaymentOrderId,ct);Seller s;GroupBuyCampaign c;
         if(locked){(s,c)=await LockFinancialCampaign(o.CampaignId,ct);await db.Entry(f).ReloadAsync(ct);await db.Entry(o).ReloadAsync(ct);}else{c=await db.Campaigns.SingleAsync(c=>c.Id==o.CampaignId,ct);s=await db.Sellers.SingleAsync(s=>s.Id==c.SellerId,ct);}
-        Require(view switch{"admin"=>a.IsAdmin,"seller"=>s.OwnerUserId==a.UserId && Eligible(s),"customer"=>o.CustomerId==a.UserId,_=>false},"Resource not found.",404);
+        Require(view switch{"admin"=>a.IsAdmin,"seller"=>s.OwnerUserId==a.UserId && OperationalSeller(s),"customer"=>o.CustomerId==a.UserId,_=>false},"Resource not found.",404);
         var p=await db.Pickups.SingleAsync(p=>p.Id==f.PickupId,ct);return(f,o,p,c,s);
     }
     public async Task<FulfillmentResponse> ConfirmChoice(Actor actor,Guid id,CancellationToken ct)
@@ -96,11 +101,15 @@ public sealed partial class Marketplace
     public async Task<FulfillmentPass> IssuePass(Actor actor,Guid id,CancellationToken ct)
     {
         await using var tx=await db.Database.BeginTransactionAsync(ct);var(f,o,p,c,s)=await FinancialFulfillment(id,actor,"customer",true,ct);await RequireFulfillable(f,o,p,c,s,ct);var now=clock.GetUtcNow();
+        var result=await IssueFinancialPass(actor,f,o,p,now,ct);await tx.CommitAsync(ct);return result;
+    }
+    private async Task<FulfillmentPass> IssueFinancialPass(Actor? actor,OrderFulfillment f,PaymentOrder o,PickupRecord p,DateTimeOffset now,CancellationToken ct)
+    {
         Require(f.ChoiceConfirmed && f.RedeemedAtUtc is null && p.DeadlineUtc>now && FulfillmentRules.PassReady(f.State,o.FulfillmentMode),"Pass is unavailable.");
         Require(f.SecretIssuedAtUtc is null || f.SecretIssuedAtUtc<=now.AddMinutes(-1),"Wait before regenerating the pass.",429);Require(f.LockedUntilUtc is null || f.LockedUntilUtc<=now,"Pass verification is locked.",429);
         var token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));var code=RandomNumberGenerator.GetInt32(100000,1000000).ToString(System.Globalization.CultureInfo.InvariantCulture);f.CodeVersion++;f.TokenHash=Digest(token);f.BackupCodeHash=PassHash(f,code);f.SecretIssuedAtUtc=now;f.SecretExpiresAtUtc=now.AddMinutes(10)<p.DeadlineUtc?now.AddMinutes(10):p.DeadlineUtc;f.VerifiedBy=null;f.VerifiedUntilUtc=null;
         // Regeneration never clears failed attempts or a lockout.
-        Audit(actor,"FulfillmentPassIssued",f);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return new(token,code,f.SecretExpiresAtUtc.Value,f.CodeVersion);
+        Audit(actor,"FulfillmentPassIssued",f);await db.SaveChangesAsync(ct);return new(token,code,f.SecretExpiresAtUtc.Value,f.CodeVersion);
     }
     // Key the low-entropy backup code against offline enumeration. High-entropy QR
     // tokens have a separate indexed SHA-256 lookup; the owned record binds their state.
@@ -169,6 +178,8 @@ public sealed partial class Marketplace
         f.CodeVersion++;f.TokenHash=null;f.BackupCodeHash=null;f.SecretExpiresAtUtc=null;f.VerifiedBy=null;f.VerifiedUntilUtc=null;
         // Do not clear issuance cooldown, failed attempts or verification lock.
     }
+    private void NotifyFulfillment(Guid? customer,NotificationType type,OrderFulfillment f)
+    { if(customer is {} id) NotifyFulfillment(id,type,f); }
     private void NotifyFulfillment(Guid customer,NotificationType type,OrderFulfillment f) => db.Notifications.Add(new InternalNotification {
         RecipientUserId=customer,Type=type,EntityId=f.Id,CreatedAtUtc=clock.GetUtcNow(),
         DeduplicationKey=$"{type}:{f.Id:N}:{customer:N}:{f.CodeVersion}" });
@@ -177,7 +188,7 @@ public sealed partial class Marketplace
         var reservation=await db.Reservations.Where(r=>r.Id==o.ReservationId).Select(r=>(ReservationStatus?)r.Status).SingleOrDefaultAsync(ct);
         var outstanding=await db.PaymentRefunds.AnyAsync(r=>r.PaymentOrderId==o.Id && r.State!=RefundState.Completed,ct);
         Require(reservation is not null && FulfillmentRules.CommercialAllows(c.Status,c.FinalizedAtUtc!=null,o.State,o.CapturedAtUtc!=null,o.FinalAmountMinor,o.MaximumAmountMinor,o.RefundedMinor,reservation.Value,outstanding),"Commercial participation is not eligible for fulfillment.");
-        Require(Eligible(s) && await db.UsersProfile.AnyAsync(u=>u.Id==s.OwnerUserId && u.Status==AccountStatus.Active,ct),"Seller unavailable.");
+        Require(OperationalSeller(s) && await db.UsersProfile.AnyAsync(u=>u.Id==s.OwnerUserId && u.Status==AccountStatus.Active,ct),"Seller unavailable.");
         Require(f.RedeemedAtUtc==null && f.State is not (FulfillmentState.Cancelled or FulfillmentState.RefundRequired) && p.DeadlineUtc>clock.GetUtcNow(),"Fulfillment unavailable.");
         Require(await PhysicalVariant(c.ProductVariantId,ct) || o.FulfillmentMode==OrderFulfillmentMode.SellerPickup,"Service fulfillment uses seller redemption.");
     }
@@ -205,7 +216,7 @@ public sealed partial class Marketplace
     }
     public async Task<PilotMetrics> Metrics(Actor actor,CancellationToken ct)
     {
-        Admin(actor);var q=db.Campaigns.Where(c=>c.UsesTierPricing);var created=await q.CountAsync(ct);var completed=await q.CountAsync(c=>c.Status==CampaignStatus.Completed,ct);var interested=await db.Interests.Select(i=>i.CustomerId).Distinct().CountAsync(ct);var paid=await db.PaymentOrders.Where(o=>o.ReservationId!=null).Select(o=>o.CustomerId).Distinct().CountAsync(ct);
+        Admin(actor);var q=db.Campaigns.Where(c=>c.UsesTierPricing);var created=await q.CountAsync(ct);var completed=await q.CountAsync(c=>c.Status==CampaignStatus.Completed,ct);var interested=await db.Interests.Select(i=>i.CustomerId).Distinct().CountAsync(ct);var paid=await db.PaymentOrders.Where(o=>o.ReservationId!=null && o.CustomerId!=null).Select(o=>o.CustomerId).Distinct().CountAsync(ct);
         var converted=await (from o in db.PaymentOrders join c in db.Campaigns on o.CampaignId equals c.Id join v in db.Variants on c.ProductVariantId equals v.Id where o.ReservationId!=null && db.Interests.Any(i=>i.CustomerId==o.CustomerId && i.ProductId==v.ProductId && i.ServiceArea==c.ServiceArea && i.CreatedAt<=o.CapturedAtUtc) select o.CustomerId).Distinct().CountAsync(ct);
         var tiers=await q.Where(c=>c.FinalUnitPrice!=null).GroupBy(c=>c.FinalUnitPrice).Select(g=>new{Price=g.Key,Count=g.Count()}).ToListAsync(ct);
         return new(created,await db.AuditLogs.Where(a=>a.Action=="CampaignMinimumReached" && a.EntityType==nameof(GroupBuyCampaign)).Select(a=>a.EntityId).Distinct().CountAsync(ct),await q.CountAsync(c=>c.FinalUnitPrice!=null,ct),await q.CountAsync(c=>c.Status==CampaignStatus.Failed,ct),completed,created==0?0:(decimal)completed/created,interested,paid,interested==0?0:(decimal)converted/interested,tiers.ToDictionary(t=>t.Price!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),t=>t.Count),await db.PaymentRefunds.CountAsync(r=>r.State!=RefundState.Completed,ct),await db.PaymentRefunds.CountAsync(r=>r.State==RefundState.Exhausted,ct));
@@ -262,6 +273,7 @@ public sealed partial class Marketplace
             Require(c.CommittedQuantity>=o.Quantity,"Committed capacity unavailable.");c.CommittedQuantity-=o.Quantity;c.FulfilledQuantity+=o.Quantity;f.SellerHandedOverAtUtc=clock.GetUtcNow();Audit(null,"SellerEntitlementRedeemed",f);return;
         }
         var inventory=await db.Inventories.SingleAsync(i=>i.ProductVariantId==c.ProductVariantId,ct);await db.Entry(inventory).ReloadAsync(ct);
+        await MvpInventoryContext(null,"GroupFulfillment",o.Id,ct);
         Require(inventory.AvailableQuantity>=o.Quantity && c.CommittedQuantity>=o.Quantity,"Committed inventory unavailable.");inventory.AvailableQuantity-=o.Quantity;inventory.Version++;inventory.UpdatedAt=clock.GetUtcNow();c.CommittedQuantity-=o.Quantity;c.FulfilledQuantity+=o.Quantity;f.SellerHandedOverAtUtc=clock.GetUtcNow();Audit(null,"SellerStockHandedOver",f);
     }
     private async Task ProcessWebhook(Guid id,CancellationToken ct)

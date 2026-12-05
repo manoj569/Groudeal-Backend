@@ -13,7 +13,10 @@ public sealed record PhonePePreparedCheckout(
     string Currency,
     int ExpirySeconds,
     DateTimeOffset LocalExpiresAtUtc,
-    bool IsInstantOrder);
+    bool IsInstantOrder)
+{
+    public Guid? SellerActivationId { get; init; }
+}
 
 public sealed class PhonePeCheckoutPreparationService(
     MarketplaceDb db,
@@ -22,6 +25,26 @@ public sealed class PhonePeCheckoutPreparationService(
     IOptions<PhonePeOptions> options,
     IPhonePePaymentLinkService paymentLinks)
 {
+    public async Task<PhonePePreparedCheckout> PrepareSellerActivationAsync(Guid ownerId,Guid activationId,CancellationToken ct=default)
+    {
+        if(!configuration.GetValue<bool>("PhonePe:CheckoutEnabled") || !configuration.GetValue<bool>("PhonePe:SellerActivationCheckoutEnabled") || !db.SellerMvpMode)
+            throw new InvalidOperationException("Seller activation checkout is disabled.");
+        options.Value.ValidatePaymentConfiguration();
+        async Task<SellerActivation> Read()
+        {
+            var now=clock.GetUtcNow();var a=await db.SellerActivations.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==activationId && x.RequestedByUserId==ownerId &&
+                db.Sellers.Any(s=>s.Id==x.SellerId && s.OwnerUserId==ownerId && s.VerificationStatus==VerificationStatus.Approved && s.Status==ResourceStatus.Active && db.UsersProfile.Any(u=>u.Id==ownerId && u.Status==AccountStatus.Active)),ct)
+                ??throw new InvalidOperationException("Owned activation not found.");
+            if(a.State!=SellerActivationState.PendingPayment || a.Source!=SellerActivationSource.Paid || a.PaymentExpiresAtUtc<=now ||
+                !await db.SellerShops.AnyAsync(s=>s.SellerId==a.SellerId && s.Publication==ShopPublication.Approved,ct) ||
+                await db.SellerFeatures.AnyAsync(f=>f.Key=="Activation" && !f.Enabled,ct))throw new InvalidOperationException("Activation checkout unavailable.");
+            ValidateAmount(a.AmountMinor);_ = CalculateExpiry(a.PaymentExpiresAtUtc);return a;
+        }
+        _=await Read();var link=await paymentLinks.CreateForSellerActivationAsync(activationId,ct);var current=await Read();
+        if(link.SellerActivationId!=activationId || link.PaymentOrderId!=null || link.InstantOrderId!=null || link.ExpectedAmountMinor!=current.AmountMinor || link.Currency!="INR")
+            throw new InvalidOperationException("Activation mapping mismatch.");
+        return new(activationId,link.MerchantOrderId,link.ProviderOrderId,current.AmountMinor,"INR",CalculateExpiry(current.PaymentExpiresAtUtc),current.PaymentExpiresAtUtc,false){SellerActivationId=activationId};
+    }
     public Task<PhonePePreparedCheckout>
         PrepareInstantAsync(
             Guid customerId,
@@ -176,6 +199,9 @@ public sealed class PhonePeCheckoutPreparationService(
 
             var amount = TierPricing.Minor(
                 order.TotalAmount);
+
+            if (!await CommercialOrderIntegrity.Eligible(db, order, now, cancellationToken))
+                throw new InvalidOperationException("Commercial order is not eligible for checkout.");
 
             ValidateAmount(amount);
 

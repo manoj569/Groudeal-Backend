@@ -14,6 +14,12 @@ public enum InstantOrderStatus
 
 public sealed class InstantOrder : TrackedEntity
 {
+    public DirectOrderSource SourceKind { get; set; }
+    public Guid? CommercialDemandId { get; set; }
+    public Guid? QuotationRevisionId { get; set; }
+    public Guid? AvailabilityWindowId { get; set; }
+    public DateTimeOffset? RequiredAtUtc { get; set; }
+    public DateTimeOffset? PreparationStartedAtUtc { get; set; }
     public Guid CustomerId { get; set; }
 
     public Guid SellerId { get; set; }

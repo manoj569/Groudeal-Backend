@@ -89,6 +89,7 @@ public sealed partial class Marketplace
 
     private Task<bool> TerminalPilotJob(string stage,Guid id,DateTimeOffset now,CancellationToken ct)=>stage switch
     {
+        "commercial_quote_generation" or "commercial_demand_expiry" or "commercial_quote_expiry" or "commercial_quote_reminder" => CommercialTerminal(stage,id,now,ct),
         "payment_hold_expiry"=>db.PaymentOrders.AnyAsync(o=>o.Id==id && (o.CapturedAtUtc!=null || o.State==PaymentState.Expired || o.State==PaymentState.Failed),ct),
         "fulfillment_expiry"=>db.OrderFulfillments.AnyAsync(f=>f.Id==id && (f.RedeemedAtUtc!=null || f.State==FulfillmentState.Cancelled),ct),
         "payment_reconciliation"=>db.PaymentOrders.AnyAsync(o=>o.Id==id && o.CapturedAtUtc!=null,ct),
@@ -170,7 +171,7 @@ public sealed partial class Marketplace
         {
             var(_,c)=await LockFinancialCampaign(snapshot.ItemId,ct);c.WorkerFailureCount=0;c.WorkerRetryAtUtc=null;c.WorkerErrorCode=null;
         }
-        else Require(snapshot.Stage is "payment_hold_expiry" or "fulfillment_expiry","Unsupported worker stage.",400);
+        else Require(snapshot.Stage is "payment_hold_expiry" or "fulfillment_expiry" or "commercial_quote_generation" or "commercial_demand_expiry" or "commercial_quote_expiry" or "commercial_quote_reminder","Unsupported worker stage.",400);
         await ResetPilotJob(actor,snapshot.Stage,snapshot.ItemId,ct);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
     }
 }

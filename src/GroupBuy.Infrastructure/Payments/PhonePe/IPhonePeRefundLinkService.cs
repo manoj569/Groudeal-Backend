@@ -4,6 +4,8 @@ namespace GroupBuy.Infrastructure.Payments.PhonePe;
 
 public interface IPhonePeRefundLinkService
 {
+    Task<PhonePeRefundLink> CreateForSellerActivationAsync(Guid id,CancellationToken ct=default)
+        =>throw new NotSupportedException("Activation refunds are unavailable.");
     Task<PhonePeRefundLink> CreateForGroupRefundAsync(
         Guid paymentRefundId,
         CancellationToken cancellationToken = default);

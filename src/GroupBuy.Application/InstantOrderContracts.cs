@@ -6,7 +6,9 @@ public sealed record CreateInstantOrderRequest(
     Guid ProductVariantId,
     Guid SellerLocationId,
     decimal Quantity,
-    string IdempotencyKey
+    string IdempotencyKey,
+    long? ExpectedUnitPriceMinor = null,
+    long? ExpectedPolicyVersion = null
 );
 
 public sealed record InstantOrderResponse(
@@ -25,6 +27,10 @@ public sealed record InstantOrderResponse(
     DateTimeOffset? PaidAtUtc
 )
 {
+    public DirectOrderSource SourceKind { get; init; }
+    public Guid? CommercialDemandId { get; init; }
+    public DateTimeOffset? RequiredAtUtc { get; init; }
+    public DateTimeOffset? PreparationStartedAtUtc { get; init; }
     public InstantOrderDisplay? Display { get; init; }
     public DateTimeOffset? ReadyAtUtc { get; init; }
     public DateTimeOffset? CompletedAtUtc { get; init; }
