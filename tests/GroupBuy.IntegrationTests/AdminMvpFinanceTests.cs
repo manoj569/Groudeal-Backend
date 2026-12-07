@@ -1,5 +1,3 @@
-using System.Net.Http.Json;
-using System.Text.Json;
 using GroupBuy.Application;
 using GroupBuy.Domain;
 using GroupBuy.Infrastructure;
@@ -8,6 +6,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using System;
+using System.Net.Http.Json;
+using System.Text.Json;
 
 namespace GroupBuy.IntegrationTests;
 
@@ -41,7 +42,8 @@ public partial class BackendTests
     private static async Task AdminMvpSimulateQualifiedCapture(SellerMvpFixture x, CommercialClock clock, Guid id, bool activation)
     {
         await using var scope = x.Factory.Services.CreateAsyncScope(); var db = scope.ServiceProvider.GetRequiredService<MarketplaceDb>();
-        var provider = "SYNTHETIC-ADMIN-" + Guid.NewGuid().ToString("N"); var merchant = (activation ? "GD-A-" : "GD-G-") + id.ToString("N");
+        var provider = "SYNTHETIC-ADMIN-" + Guid.NewGuid().ToString("N");
+        var merchant = (activation ? "GD-S-" : "GD-G-") + id.ToString("N");
         long amount;
         if (activation) amount = (await db.SellerActivations.SingleAsync(a => a.Id == id)).AmountMinor;
         else { var order = await db.PaymentOrders.SingleAsync(o => o.Id == id); order.Provider = "phonepe"; order.ProviderOrderId = provider; amount = order.MaximumAmountMinor; }

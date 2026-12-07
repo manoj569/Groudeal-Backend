@@ -12,7 +12,12 @@ public static class SellerMvpPolicy
         var path=(context.Request.Path.Value??"").ToLowerInvariant();var write=!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method);
         // These owned/admin endpoints apply their own feature and authority checks.
         // Feature keys in this namespace must not be mistaken for legacy route names.
-        if(path.StartsWith("/api/v1/seller-mvp/",StringComparison.Ordinal)){await next();return;}
+        if (path.StartsWith("/api/v1/seller-mvp/", StringComparison.Ordinal) ||
+            path.StartsWith("/api/v1/admin-mvp/", StringComparison.Ordinal))
+        {
+            await next();
+            return;
+        }
         string? feature=null;
         if((path.StartsWith("/api/v1/discovery/demands",StringComparison.Ordinal) && !path.EndsWith("/withdraw",StringComparison.Ordinal) && !path.EndsWith("/mine",StringComparison.Ordinal) && !path.EndsWith("/membership",StringComparison.Ordinal)) || path.EndsWith("/demand-offer",StringComparison.Ordinal) || path.Contains("/opportunities",StringComparison.Ordinal) && !path.Contains("/commercial/",StringComparison.Ordinal))feature="Demand";
         if(path.Contains("/commercial",StringComparison.Ordinal) && write && !path.EndsWith("/cancel",StringComparison.Ordinal) && !path.EndsWith("/prepare",StringComparison.Ordinal))feature="CommercialQuotes";

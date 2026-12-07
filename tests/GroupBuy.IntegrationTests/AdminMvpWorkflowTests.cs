@@ -1,9 +1,3 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Net;
-using System.Net.Http.Json;
-using System.Security.Claims;
-using System.Text;
-using System.Text.Json;
 using GroupBuy.Application;
 using GroupBuy.Domain;
 using GroupBuy.Infrastructure;
@@ -13,6 +7,13 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
 
 namespace GroupBuy.IntegrationTests;
 
@@ -36,22 +37,114 @@ public partial class BackendTests
             Assert.DoesNotContain("synthetic-private", response); Assert.DoesNotContain("password", response); Assert.DoesNotContain("secret", response);
         } finally { await DisposeSellerMvp(x); }
     }
+
     [Fact]
     public async Task AdminMvp_quantity_and_deadline_configuration_applies_only_to_future_acceptance()
     {
-        var (x, clock, offer) = await CustomerMvpSetup(); try
+        var (x, clock, offer) = await CustomerMvpSetup();
+
+        try
         {
-            var paid = await CustomerMvpBuy(x.Customer, offer.Id, 2);
-            var policy = new SellerActivationSettingsRequest("admin-quantity-deadline-limits", 0, 10000, 1440, 1440, "Synthetic future purchase safety limits", 3, 30, 24);
-            await Read<JsonElement>(await x.Admin.PutAsJsonAsync("/api/v1/admin-mvp/configuration", policy));
-            Assert.Equal(HttpStatusCode.BadRequest, (await x.Seller.PostAsJsonAsync("/api/v1/seller-mvp/me/counter-purchases", new SellerCounterRequest("admin-over-quantity-limit", x.VariantId, 4, CounterEvidence.SellerRecordedCash, true, offer.Id))).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await x.Seller.PostAsJsonAsync("/api/v1/seller-mvp/me/groups", new SellerFixedGroupRequest("admin-over-group-deadline", x.VariantId, x.LocationId, 2, 2500, clock.GetUtcNow().AddHours(1), "", clock.GetUtcNow().AddHours(2)))).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await x.Customer.GetAsync($"/api/v1/customer-mvp/me/orders/GroupBuy/{paid.Id}")).StatusCode);
-            await using var scope = x.Factory.Services.CreateAsyncScope(); var stored = await scope.ServiceProvider.GetRequiredService<MarketplaceDb>().Campaigns.SingleAsync(c => c.Id == offer.Id);
-            Assert.Equal(offer.EndsAtUtc, stored.ExpiresAtUtc); Assert.Equal(6, stored.TargetQuantity);
-            var caps = await Read<JsonElement>(await x.Customer.GetAsync("/api/v1/seller-mvp/capabilities")); Assert.Equal(3, caps.GetProperty("purchaseLimits").GetProperty("maximumPurchaseQuantity").GetDecimal());
-        } finally { await DisposeSellerMvp(x); }
+            var paid = await CustomerMvpBuy(
+                x.Customer, offer.Id, 2);
+
+            // Capture the exact persisted deadline before
+            // changing marketplace configuration.
+            var originalDeadline = offer.EndsAtUtc;
+
+            await using (var beforeScope =
+                x.Factory.Services.CreateAsyncScope())
+            {
+                var beforeDb = beforeScope.ServiceProvider
+                    .GetRequiredService<MarketplaceDb>();
+
+                var originalCampaign = await beforeDb.Campaigns
+                    .AsNoTracking()
+                    .SingleAsync(c => c.Id == offer.Id);
+
+                originalDeadline = originalCampaign.ExpiresAtUtc;
+
+                Assert.Equal(6, originalCampaign.TargetQuantity);
+            }
+
+            var policy = new SellerActivationSettingsRequest(
+                "admin-quantity-deadline-limits",
+                0,
+                10000,
+                1440,
+                1440,
+                "Synthetic future purchase safety limits",
+                3,
+                30,
+                24);
+
+            await Read<JsonElement>(
+                await x.Admin.PutAsJsonAsync(
+                    "/api/v1/admin-mvp/configuration",
+                    policy));
+
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await x.Seller.PostAsJsonAsync(
+                    "/api/v1/seller-mvp/me/counter-purchases",
+                    new SellerCounterRequest(
+                        "admin-over-quantity-limit",
+                        x.VariantId,
+                        4,
+                        CounterEvidence.SellerRecordedCash,
+                        true,
+                        offer.Id))).StatusCode);
+
+            Assert.Equal(
+                HttpStatusCode.BadRequest,
+                (await x.Seller.PostAsJsonAsync(
+                    "/api/v1/seller-mvp/me/groups",
+                    new SellerFixedGroupRequest(
+                        "admin-over-group-deadline",
+                        x.VariantId,
+                        x.LocationId,
+                        2,
+                        2500,
+                        clock.GetUtcNow().AddHours(1),
+                        "",
+                        clock.GetUtcNow().AddHours(2))))
+                    .StatusCode);
+
+            Assert.Equal(
+                HttpStatusCode.OK,
+                (await x.Customer.GetAsync(
+                    $"/api/v1/customer-mvp/me/orders/GroupBuy/{paid.Id}"))
+                    .StatusCode);
+
+            await using var scope =
+                x.Factory.Services.CreateAsyncScope();
+
+            var stored = await scope.ServiceProvider
+                .GetRequiredService<MarketplaceDb>()
+                .Campaigns
+                .AsNoTracking()
+                .SingleAsync(c => c.Id == offer.Id);
+
+            // Compare persisted values at the same precision.
+            Assert.Equal(originalDeadline, stored.ExpiresAtUtc);
+            Assert.Equal(6, stored.TargetQuantity);
+
+            var caps = await Read<JsonElement>(
+                await x.Customer.GetAsync(
+                    "/api/v1/seller-mvp/capabilities"));
+
+            Assert.Equal(
+                3,
+                caps.GetProperty("purchaseLimits")
+                    .GetProperty("maximumPurchaseQuantity")
+                    .GetDecimal());
+        }
+        finally
+        {
+            await DisposeSellerMvp(x);
+        }
     }
+
     [Fact]
     public async Task AdminMvp_password_only_admin_claim_cannot_change_sensitive_policy()
     {
